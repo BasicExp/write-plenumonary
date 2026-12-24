@@ -70,6 +70,7 @@ export interface EditorToolbarSettings {
   bulletList: boolean;
   orderedList: boolean;
   sceneBreak: boolean;
+  pageBreak: boolean;
   fontFamily: boolean;
   fontSize: boolean;
 }
@@ -82,6 +83,7 @@ export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
   bulletList: false,
   orderedList: false,
   sceneBreak: true,
+  pageBreak: true,
   fontFamily: false,
   fontSize: false,
 };
@@ -101,6 +103,7 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
     bulletList: pick("bulletList"),
     orderedList: pick("orderedList"),
     sceneBreak: pick("sceneBreak"),
+    pageBreak: pick("pageBreak"),
     fontFamily: pick("fontFamily"),
     fontSize: pick("fontSize"),
   };

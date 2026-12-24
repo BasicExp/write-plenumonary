@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useEditor, EditorContent, Extension, Mark } from "@tiptap/react";
+import { useEditor, EditorContent, Extension, Mark, Node } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
@@ -22,10 +22,34 @@ import {
   List,
   ListOrdered,
   Minus,
+  SeparatorHorizontal,
   Undo2,
   Redo2,
   Settings,
 } from "lucide-react";
+
+const PageBreak = Node.create({
+  name: "pageBreak",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML() {
+    return [{ tag: 'div[data-page-break]' }, { tag: "div.page-break" }];
+  },
+  renderHTML() {
+    return ["div", { "data-page-break": "", class: "page-break" }];
+  },
+  addKeyboardShortcuts() {
+    return {
+      "Mod-Enter": () =>
+        this.editor
+          .chain()
+          .focus()
+          .insertContent({ type: this.name })
+          .run(),
+    };
+  },
+});
 
 const InlineTextStyle = Mark.create({
   name: "inlineTextStyle",
@@ -159,6 +183,7 @@ export function TiptapEditor({
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
       }),
+      PageBreak,
       InlineTextStyle,
       TabIndent,
       Typography,
@@ -284,7 +309,11 @@ export function TiptapEditor({
   const showFormatGroup = toolbar.bold || toolbar.italic;
   const showHeadingGroup = toolbar.headings;
   const showBlockGroup =
-    toolbar.blockquote || toolbar.bulletList || toolbar.orderedList || toolbar.sceneBreak;
+    toolbar.blockquote ||
+    toolbar.bulletList ||
+    toolbar.orderedList ||
+    toolbar.sceneBreak ||
+    toolbar.pageBreak;
   const showFontGroup = toolbar.fontFamily || toolbar.fontSize;
 
   return (
@@ -385,6 +414,18 @@ export function TiptapEditor({
                   className={btnClass(false)}
                 >
                   <Minus className="w-4 h-4" />
+                </button>
+              )}
+              {toolbar.pageBreak && (
+                <button
+                  type="button"
+                  title="Page Break (Ctrl+Enter)"
+                  onClick={() =>
+                    editor.chain().focus().insertContent({ type: "pageBreak" }).run()
+                  }
+                  className={btnClass(false)}
+                >
+                  <SeparatorHorizontal className="w-4 h-4" />
                 </button>
               )}
               {(showFormatGroup || showHeadingGroup || showBlockGroup) && showFontGroup && (
