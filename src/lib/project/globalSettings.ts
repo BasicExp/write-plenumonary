@@ -1,0 +1,82 @@
+import { DEFAULT_TAB_SIZE, type ProjectManifest } from "./projectSchema";
+
+export interface GlobalSettings {
+  author?: string;
+  wordCountGoal?: number;
+  tabSize: number;
+  autoDrafting: boolean;
+  /** Optional path to a user-chosen synced YAML file (desktop Tauri mode). */
+  attachedFilePath?: string;
+}
+
+const GLOBAL_SETTINGS_KEY = "plenumonary.globalSettings.v1";
+
+export function getDefaultGlobalSettings(): GlobalSettings {
+  return {
+    tabSize: DEFAULT_TAB_SIZE,
+    autoDrafting: true,
+  };
+}
+
+export function loadGlobalSettings(): GlobalSettings {
+  if (typeof window === "undefined") {
+    return getDefaultGlobalSettings();
+  }
+  try {
+    const raw = window.localStorage.getItem(GLOBAL_SETTINGS_KEY);
+    if (!raw) return getDefaultGlobalSettings();
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      author: typeof parsed.author === "string" && parsed.author.trim() ? parsed.author : undefined,
+      wordCountGoal:
+        typeof parsed.wordCountGoal === "number" && parsed.wordCountGoal > 0
+          ? parsed.wordCountGoal
+          : undefined,
+      tabSize:
+        typeof parsed.tabSize === "number" && Number.isFinite(parsed.tabSize)
+          ? Math.min(16, Math.max(2, Math.round(parsed.tabSize)))
+          : DEFAULT_TAB_SIZE,
+      autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
+      attachedFilePath:
+        typeof parsed.attachedFilePath === "string" && parsed.attachedFilePath.trim()
+          ? parsed.attachedFilePath
+          : undefined,
+    };
+  } catch {
+    return getDefaultGlobalSettings();
+  }
+}
+
+export function saveGlobalSettings(settings: GlobalSettings): GlobalSettings {
+  const normalized: GlobalSettings = {
+    author: settings.author?.trim() || undefined,
+    wordCountGoal:
+      typeof settings.wordCountGoal === "number" && settings.wordCountGoal > 0
+        ? settings.wordCountGoal
+        : undefined,
+    tabSize: Math.min(16, Math.max(2, Math.round(settings.tabSize || DEFAULT_TAB_SIZE))),
+    autoDrafting: Boolean(settings.autoDrafting),
+    attachedFilePath: settings.attachedFilePath?.trim() || undefined,
+  };
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(normalized));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return normalized;
+}
+
+export function applyGlobalDefaultsToManifest(
+  manifest: ProjectManifest,
+  globalSettings: GlobalSettings
+): ProjectManifest {
+  return {
+    ...manifest,
+    ...(globalSettings.author ? { author: globalSettings.author } : {}),
+    ...(globalSettings.wordCountGoal ? { wordCountGoal: globalSettings.wordCountGoal } : {}),
+    tabSize: globalSettings.tabSize,
+    autoDrafting: globalSettings.autoDrafting,
+  };
+}
