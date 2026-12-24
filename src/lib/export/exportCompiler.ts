@@ -70,6 +70,24 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+export function sanitizeCssFontFamily(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 200) return null;
+  if (/url\s*\(|[<>{};\\`]/i.test(trimmed)) return null;
+  if (!/^[a-zA-Z0-9\s,"'-]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function sanitizeCssFontSize(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const match = raw.trim().match(/^(\d{1,2})px$/i);
+  if (!match) return null;
+  const n = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(n) || n < 10 || n > 72) return null;
+  return `${n}px`;
+}
+
 /**
  * Converts inline Markdown (bold, italic, inline code, and safe inline font spans)
  * into clean HTML.
@@ -80,10 +98,20 @@ function renderInlineMarkdown(line: string): string {
   const withPlaceholders = line.replace(
     /<span\s+style="([^"]*)"\s*>([\s\S]*?)<\/span>/gi,
     (_full, styleAttr: string, inner: string) => {
-      const safeParts = styleAttr
-        .split(";")
-        .map((p) => p.trim())
-        .filter((p) => /^(font-family|font-size)\s*:/i.test(p));
+      const safeParts: string[] = [];
+      for (const rawPart of styleAttr.split(";")) {
+        const colonIdx = rawPart.indexOf(":");
+        if (colonIdx === -1) continue;
+        const prop = rawPart.slice(0, colonIdx).trim().toLowerCase();
+        const val = rawPart.slice(colonIdx + 1).trim();
+        if (prop === "font-family") {
+          const safe = sanitizeCssFontFamily(val);
+          if (safe) safeParts.push(`font-family: ${safe}`);
+        } else if (prop === "font-size") {
+          const safe = sanitizeCssFontSize(val);
+          if (safe) safeParts.push(`font-size: ${safe}`);
+        }
+      }
       const idx = tokens.length;
       const escapedInner = renderInlineMarkdown(inner);
       if (safeParts.length === 0) {
@@ -317,13 +345,13 @@ export function compileProjectToHtml(
 ${googleLinks}
   <style>
     :root {
-      --body-font: ${typography.body.fontFamily};
+      --body-font: ${sanitizeCssFontFamily(typography.body.fontFamily) ?? "Georgia, serif"};
       --body-size: ${typography.body.fontSizePx}px;
-      --h1-font: ${typography.h1.fontFamily};
+      --h1-font: ${sanitizeCssFontFamily(typography.h1.fontFamily) ?? "sans-serif"};
       --h1-size: ${typography.h1.fontSizePx}px;
-      --h2-font: ${typography.h2.fontFamily};
+      --h2-font: ${sanitizeCssFontFamily(typography.h2.fontFamily) ?? "sans-serif"};
       --h2-size: ${typography.h2.fontSizePx}px;
-      --h3-font: ${typography.h3.fontFamily};
+      --h3-font: ${sanitizeCssFontFamily(typography.h3.fontFamily) ?? "sans-serif"};
       --h3-size: ${typography.h3.fontSizePx}px;
       --tab-size: ${tabSize};
     }

@@ -37,6 +37,15 @@ describe("exportCompiler", () => {
     expect(html).toContain('<span style="font-size: 24px">big</span>');
   });
 
+  it("strips unsafe CSS values from inline font spans", () => {
+    const html = markdownBodyToHtml(
+      '<span style="font-family: url(https://evil.example/x); font-size: 999px">safe</span>'
+    );
+    expect(html).not.toContain("url(");
+    expect(html).not.toContain("999px");
+    expect(html).toContain("safe");
+  });
+
   it("compiles a standalone HTML snapshot with title, author, and headings", () => {
     const manifest = createDefaultManifest("The Fog", "Scalzi");
     const html = compileProjectToHtml(

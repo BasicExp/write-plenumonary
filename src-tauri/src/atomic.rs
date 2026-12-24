@@ -6,7 +6,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 /// Resolves a project-relative POSIX path strictly inside `root`.
-/// Rejects absolute paths, Windows drive prefixes, and `..` traversal.
+/// Rejects absolute paths, Windows drive prefixes, `..` traversal, and
+/// symlinks whose existing target escapes `root`.
 pub fn resolve_safe_path(root: &Path, rel_path: &str) -> Result<PathBuf, String> {
     let trimmed = rel_path.trim().trim_start_matches('/');
     if trimmed.is_empty() {
@@ -22,6 +23,28 @@ pub fn resolve_safe_path(root: &Path, rel_path: &str) -> Result<PathBuf, String>
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(format!("Unsafe path rejected: '{}'", rel_path));
+            }
+        }
+    }
+
+    // Symlink containment check: when `root` exists on disk, canonicalize the
+    // deepest existing ancestor of `resolved` and verify it stays inside `root`.
+    if let Ok(canonical_root) = root.canonicalize() {
+        let mut probe = resolved.as_path();
+        while !probe.exists() {
+            match probe.parent() {
+                Some(parent) => probe = parent,
+                None => break,
+            }
+        }
+        if probe.exists() {
+            if let Ok(canonical_probe) = probe.canonicalize() {
+                if !canonical_probe.starts_with(&canonical_root) {
+                    return Err(format!(
+                        "Symlink escape outside project root rejected: '{}'",
+                        rel_path
+                    ));
+                }
             }
         }
     }
