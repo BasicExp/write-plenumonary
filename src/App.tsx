@@ -9,6 +9,8 @@ import {
 } from "./components/CelebrationOverlay";
 import { ConflictBanner } from "./components/ConflictBanner";
 import { DemoBanner } from "./components/DemoBanner";
+import { ExportModal } from "./components/ExportModal";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
@@ -72,6 +74,7 @@ export function App() {
   const [showSidebar, setShowSidebar] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
@@ -833,6 +836,7 @@ export function App() {
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
       {demoMode && <DemoBanner />}
+      <UpdateBanner isDesktop={isDesktop} />
 
       {errorBanner && (
         <div className="bg-red-50 border-b border-red-200 px-4 py-2 text-xs text-red-800 flex items-center justify-between">
@@ -857,6 +861,7 @@ export function App() {
               isDesktop={isDesktop}
               onOpenFolder={handleOpenFolder}
               onCreateProject={handleCreateProject}
+              onExportProject={() => setShowExport(true)}
               onSelectProject={handleSelectProject}
               onForgetProject={(path) => void handleForgetProject(path)}
             />
@@ -1005,6 +1010,16 @@ export function App() {
           onSaveProject={(patch) => void handleSaveSettings(patch)}
           onSaveGlobal={handleSaveGlobalSettings}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showExport && (
+        <ExportModal
+          projectIndex={projectIndex}
+          service={service}
+          isDesktop={isDesktop}
+          onFlushPendingSave={flushPendingSave}
+          onClose={() => setShowExport(false)}
         />
       )}
 

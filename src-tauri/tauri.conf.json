@@ -26,6 +26,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all"
+    "targets": "all",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/BasicExp/write-plenumonary/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgxREFCRjk1Q0NDRjE1NzEKUldSeEZjL01sYi9hZ1VPSFdIak9jU1g5YnF0OVRVazdVV3hnaGZWckZHRGhGcURaNmdjRVptdW8K"
+    }
   }
 }

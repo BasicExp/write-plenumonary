@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { ChevronDown, Cloud, FolderOpen, FolderPlus, Check, X } from "lucide-react";
+import { ChevronDown, Cloud, Download, FolderOpen, FolderPlus, Check, X } from "lucide-react";
 import type { RecentProject } from "../lib/project/recentProjects";
 
 interface ProjectSwitcherProps {
@@ -9,6 +9,7 @@ interface ProjectSwitcherProps {
   isDesktop: boolean;
   onOpenFolder: () => void;
   onCreateProject: () => void;
+  onExportProject: () => void;
   onSelectProject: (path: string) => void;
   onForgetProject: (path: string) => void;
 }
@@ -30,6 +31,7 @@ export function ProjectSwitcher({
   isDesktop,
   onOpenFolder,
   onCreateProject,
+  onExportProject,
   onSelectProject,
   onForgetProject,
 }: ProjectSwitcherProps) {
@@ -145,7 +147,7 @@ export function ProjectSwitcher({
               className="w-full flex items-center gap-2 px-3 py-1.5 text-stone-700 hover:bg-stone-100"
             >
               <FolderOpen className="w-4 h-4 text-stone-500" />
-              <span>Open Project…</span>
+              <span>Open Project</span>
             </button>
           )}
 
@@ -158,7 +160,19 @@ export function ProjectSwitcher({
             className="w-full flex items-center gap-2 px-3 py-1.5 text-stone-700 hover:bg-stone-100"
           >
             <FolderPlus className="w-4 h-4 text-stone-500" />
-            <span>New Project…</span>
+            <span>New Project</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onExportProject();
+            }}
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-stone-700 hover:bg-stone-100"
+          >
+            <Download className="w-4 h-4 text-stone-500" />
+            <span>Export</span>
           </button>
 
           <div className="mt-1 pt-2 px-3 pb-1.5 border-t border-stone-100 flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
