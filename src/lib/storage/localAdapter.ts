@@ -13,8 +13,14 @@ export class LocalFilesystemAdapter implements StorageAdapter {
     this.id = `local:${projectRoot}`;
   }
 
-  static async openProject(rootPath: string): Promise<{ root: string; adapter: LocalFilesystemAdapter }> {
-    const resolvedRoot = await invoke<string>("open_project", { rootPath });
+  static async openProject(
+    rootPath: string,
+    options?: { createIfMissing?: boolean }
+  ): Promise<{ root: string; adapter: LocalFilesystemAdapter }> {
+    const resolvedRoot = await invoke<string>("open_project", {
+      rootPath,
+      createIfMissing: options?.createIfMissing ?? false,
+    });
     return {
       root: resolvedRoot,
       adapter: new LocalFilesystemAdapter(resolvedRoot),

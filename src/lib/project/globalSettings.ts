@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import yaml from "js-yaml";
 import {
   DEFAULT_TAB_SIZE,
   normalizeEditorToolbar,
@@ -29,6 +31,28 @@ export function getDefaultGlobalSettings(): GlobalSettings {
   };
 }
 
+function normalizeGlobalObject(parsed: Record<string, unknown>, attachedFilePath?: string): GlobalSettings {
+  return {
+    author: typeof parsed.author === "string" && parsed.author.trim() ? parsed.author : undefined,
+    wordCountGoal:
+      typeof parsed.wordCountGoal === "number" && parsed.wordCountGoal > 0
+        ? parsed.wordCountGoal
+        : undefined,
+    tabSize:
+      typeof parsed.tabSize === "number" && Number.isFinite(parsed.tabSize)
+        ? Math.min(16, Math.max(2, Math.round(parsed.tabSize)))
+        : DEFAULT_TAB_SIZE,
+    autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
+    typography: normalizeTypography(parsed.typography),
+    toolbar: normalizeEditorToolbar(parsed.toolbar),
+    attachedFilePath:
+      attachedFilePath ??
+      (typeof parsed.attachedFilePath === "string" && parsed.attachedFilePath.trim()
+        ? parsed.attachedFilePath
+        : undefined),
+  };
+}
+
 export function loadGlobalSettings(): GlobalSettings {
   if (typeof window === "undefined") {
     return getDefaultGlobalSettings();
@@ -37,24 +61,7 @@ export function loadGlobalSettings(): GlobalSettings {
     const raw = window.localStorage.getItem(GLOBAL_SETTINGS_KEY);
     if (!raw) return getDefaultGlobalSettings();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    return {
-      author: typeof parsed.author === "string" && parsed.author.trim() ? parsed.author : undefined,
-      wordCountGoal:
-        typeof parsed.wordCountGoal === "number" && parsed.wordCountGoal > 0
-          ? parsed.wordCountGoal
-          : undefined,
-      tabSize:
-        typeof parsed.tabSize === "number" && Number.isFinite(parsed.tabSize)
-          ? Math.min(16, Math.max(2, Math.round(parsed.tabSize)))
-          : DEFAULT_TAB_SIZE,
-      autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
-      typography: normalizeTypography(parsed.typography),
-      toolbar: normalizeEditorToolbar(parsed.toolbar),
-      attachedFilePath:
-        typeof parsed.attachedFilePath === "string" && parsed.attachedFilePath.trim()
-          ? parsed.attachedFilePath
-          : undefined,
-    };
+    return normalizeGlobalObject(parsed);
   } catch {
     return getDefaultGlobalSettings();
   }
@@ -81,6 +88,50 @@ export function saveGlobalSettings(settings: GlobalSettings): GlobalSettings {
     }
   }
   return normalized;
+}
+
+export function serializeGlobalSettingsYaml(settings: GlobalSettings): string {
+  const { attachedFilePath: _omit, ...portable } = settings;
+  const cleaned: Record<string, unknown> = {
+    ...(portable.author ? { author: portable.author } : {}),
+    ...(portable.wordCountGoal ? { wordCountGoal: portable.wordCountGoal } : {}),
+    tabSize: portable.tabSize,
+    autoDrafting: portable.autoDrafting,
+    typography: portable.typography,
+    toolbar: portable.toolbar,
+  };
+  return yaml.dump(cleaned, { lineWidth: 100, noRefs: true, sortKeys: false });
+}
+
+export function parseGlobalSettingsYaml(
+  raw: string,
+  attachedFilePath: string
+): GlobalSettings | null {
+  if (!raw.trim()) return null;
+  try {
+    const loaded = yaml.load(raw);
+    if (!loaded || typeof loaded !== "object" || Array.isArray(loaded)) {
+      return null;
+    }
+    return normalizeGlobalObject(loaded as Record<string, unknown>, attachedFilePath);
+  } catch {
+    return null;
+  }
+}
+
+export async function readAttachedGlobalSettingsFile(
+  filePath: string
+): Promise<GlobalSettings | null> {
+  const raw = await invoke<string>("read_global_settings_file", { filePath });
+  return parseGlobalSettingsYaml(raw, filePath);
+}
+
+export async function writeAttachedGlobalSettingsFile(
+  filePath: string,
+  settings: GlobalSettings
+): Promise<void> {
+  const content = serializeGlobalSettingsYaml(settings);
+  await invoke("write_global_settings_file", { filePath, content });
 }
 
 export function applyGlobalDefaultsToManifest(

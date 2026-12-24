@@ -9,6 +9,17 @@ export interface RecentProject {
 
 const RECENT_KEY = "plenumonary.recentProjects.v1";
 
+function stripVerbatimPrefix(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
+}
+
+function projectDedupeKey(path: string): string {
+  const clean = stripVerbatimPrefix(path).replace(/[\\/]+$/, "");
+  return /^[A-Za-z]:\\/.test(clean) ? clean.toLowerCase() : clean;
+}
+
 export function loadRecentProjects(): RecentProject[] {
   if (typeof window === "undefined") return [];
   try {
@@ -16,22 +27,77 @@ export function loadRecentProjects(): RecentProject[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const sorted = parsed
       .filter((item): item is RecentProject => Boolean(item && typeof item.path === "string"))
-      .sort((a, b) => b.lastOpenedMs - a.lastOpenedMs)
-      .slice(0, 10);
+      .map((item) => {
+        const cleanPath = stripVerbatimPrefix(item.path);
+        return { ...item, id: cleanPath, path: cleanPath };
+      })
+      .sort((a, b) => b.lastOpenedMs - a.lastOpenedMs);
+
+    const seen = new Set<string>();
+    const deduped: RecentProject[] = [];
+    for (const item of sorted) {
+      const key = projectDedupeKey(item.path);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
+      if (deduped.length >= 10) break;
+    }
+    return deduped;
   } catch {
     return [];
   }
 }
 
 export function saveRecentProject(project: Omit<RecentProject, "lastOpenedMs">): RecentProject[] {
-  const existing = loadRecentProjects().filter((p) => p.path !== project.path);
+  const cleanPath = stripVerbatimPrefix(project.path);
+  const targetKey = projectDedupeKey(cleanPath);
+  const existing = loadRecentProjects().filter((p) => projectDedupeKey(p.path) !== targetKey);
   const next: RecentProject[] = [
-    { ...project, lastOpenedMs: Date.now() },
+    { ...project, id: cleanPath, path: cleanPath, lastOpenedMs: Date.now() },
     ...existing,
   ].slice(0, 10);
 
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+export function removeRecentProject(path: string): RecentProject[] {
+  const targetKey = projectDedupeKey(path);
+  const next = loadRecentProjects().filter((p) => projectDedupeKey(p.path) !== targetKey);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+export function replaceRecentProjectPath(
+  oldPath: string,
+  newPath: string,
+  name: string
+): RecentProject[] {
+  const cleanNew = stripVerbatimPrefix(newPath);
+  const oldKey = projectDedupeKey(oldPath);
+  const newKey = projectDedupeKey(cleanNew);
+  const remaining = loadRecentProjects().filter((p) => {
+    const key = projectDedupeKey(p.path);
+    return key !== oldKey && key !== newKey;
+  });
+  const next: RecentProject[] = [
+    { id: cleanNew, name, path: cleanNew, lastOpenedMs: Date.now() },
+    ...remaining,
+  ].slice(0, 10);
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));

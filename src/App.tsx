@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { BookOpen, FolderOpen, FolderPlus, Lock, RotateCcw, Unlock } from "lucide-react";
+import { Cloud, FolderOpen, FolderPlus, Lock, RotateCcw, Unlock } from "lucide-react";
 import { TiptapEditor } from "./lib/editor/TiptapEditor";
 import {
   CelebrationOverlay,
@@ -8,6 +8,7 @@ import {
   type CelebrationKind,
 } from "./components/CelebrationOverlay";
 import { ConflictBanner } from "./components/ConflictBanner";
+import { DemoBanner } from "./components/DemoBanner";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
@@ -17,12 +18,17 @@ import { formatDraftDisplayLabel } from "./lib/project/autoDrafting";
 import {
   createBrowserDemoProjects,
   loadRecentProjects,
+  removeRecentProject,
+  replaceRecentProjectPath,
   saveRecentProject,
   type RecentProject,
 } from "./lib/project/recentProjects";
+import { resolveIsDemoMode, setDevDemoModeOverride } from "./lib/env";
 import {
   loadGlobalSettings,
+  readAttachedGlobalSettingsFile,
   saveGlobalSettings,
+  writeAttachedGlobalSettingsFile,
   type GlobalSettings,
 } from "./lib/project/globalSettings";
 import {
@@ -66,8 +72,10 @@ export function App() {
   const [showSidebar, setShowSidebar] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
+  const [missingProject, setMissingProject] = useState<RecentProject | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const prevSectionGoalStateRef = useRef<{
@@ -180,7 +188,19 @@ export function App() {
       setService(svc);
       setProjectPath(path);
 
-      const idx = await svc.loadProject(fallbackTitle);
+      let idx = await svc.loadProject(fallbackTitle);
+      if (idx.folders.length === 0) {
+        const entries = await svc.adapter.listFiles();
+        const hasManifest = entries.some((e) => !e.isDir && e.path === "project.yaml");
+        if (!hasManifest) {
+          idx = await svc.scaffoldNewProject(
+            idx.manifest.title,
+            undefined,
+            "Chapters",
+            globalSettings
+          );
+        }
+      }
       setProjectIndex(idx);
 
       if (isDesktop) {
@@ -215,8 +235,24 @@ export function App() {
       const last = recents[0];
       void LocalFilesystemAdapter.openProject(last.path)
         .then(({ root, adapter }) => mountProject(root, new ProjectService(adapter), last.name))
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes("PROJECT_NOT_FOUND:")) {
+            setMissingProject(last);
+          }
+        });
+    }
+
+    const initialGlobal = loadGlobalSettings();
+    if (initialGlobal.attachedFilePath) {
+      void readAttachedGlobalSettingsFile(initialGlobal.attachedFilePath)
+        .then((loaded) => {
+          if (loaded) {
+            setGlobalSettings(saveGlobalSettings(loaded));
+          }
+        })
         .catch(() => {
-          // Folder may have been moved; fall back to welcome screen
+          // Attached file may be temporarily offline or moved
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -357,9 +393,11 @@ export function App() {
       const sep = parent.includes("\\") ? "\\" : "/";
       const targetRoot = `${parent.replace(/[\\/]+$/, "")}${sep}${slug}`;
       try {
-        const { root, adapter } = await LocalFilesystemAdapter.openProject(targetRoot);
+        const { root, adapter } = await LocalFilesystemAdapter.openProject(targetRoot, {
+          createIfMissing: true,
+        });
         const svc = new ProjectService(adapter);
-        await svc.scaffoldNewProject(title.trim(), undefined, "Manuscript", globalSettings);
+        await svc.scaffoldNewProject(title.trim(), undefined, "Chapters", globalSettings);
         await mountProject(root, svc, title.trim());
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -371,7 +409,7 @@ export function App() {
     const id = `demo://${Date.now()}`;
     const adapter = new MemoryStorageAdapter(id);
     const svc = new ProjectService(adapter);
-    await svc.scaffoldNewProject(title.trim(), undefined, "Manuscript", globalSettings);
+    await svc.scaffoldNewProject(title.trim(), undefined, "Chapters", globalSettings);
     demoProjectsRef.current[id] = { name: title.trim(), path: id, adapter };
     setRecentProjects((prev) => [
       { id, name: title.trim(), path: id, lastOpenedMs: Date.now() },
@@ -394,7 +432,64 @@ export function App() {
       const recent = recentProjects.find((p) => p.path === path);
       await mountProject(root, new ProjectService(adapter), recent?.name);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("PROJECT_NOT_FOUND:")) {
+        const recent = recentProjects.find((p) => p.path === path) ?? {
+          id: path,
+          name: path.split(/[\\/]/).filter(Boolean).pop() || "Project",
+          path,
+          lastOpenedMs: Date.now(),
+        };
+        setMissingProject(recent);
+        return;
+      }
+      setErrorBanner(msg);
+    }
+  };
+
+  const handleLocateMovedProject = async () => {
+    if (!isDesktop || !missingProject) return;
+    const oldProj = missingProject;
+    const selected = await openDialog({
+      directory: true,
+      multiple: false,
+      title: `Locate "${oldProj.name}" folder`,
+    });
+    if (typeof selected !== "string" || !selected) return;
+
+    try {
+      const { root, adapter } = await LocalFilesystemAdapter.openProject(selected);
+      const svc = new ProjectService(adapter);
+      const idx = await svc.loadProject(oldProj.name);
+      setRecentProjects(replaceRecentProjectPath(oldProj.path, root, idx.manifest.title));
+      setMissingProject(null);
+      await mountProject(root, svc, idx.manifest.title);
+    } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleForgetProject = async (path: string) => {
+    if (isDesktop) {
+      setRecentProjects(removeRecentProject(path));
+    } else {
+      delete demoProjectsRef.current[path];
+      setRecentProjects((prev) => prev.filter((p) => p.path !== path));
+    }
+
+    if (path === projectPath) {
+      await flushPendingSave();
+      service?.resetSession();
+      if (isDesktop) {
+        await LocalFilesystemAdapter.closeProject().catch(() => {});
+      }
+      setService(null);
+      setProjectIndex(null);
+      setProjectPath("");
+      setActiveSectionId(null);
+      setLoadedDraft(null);
+      setFrontmatter({});
+      setEditorBody("");
     }
   };
 
@@ -408,8 +503,22 @@ export function App() {
     setProjectIndex({ ...projectIndex, manifest: nextManifest });
   };
 
+  const handleToggleDemoMode = () => {
+    setDemoMode((prev) => {
+      const next = !prev;
+      setDevDemoModeOverride(next);
+      return next;
+    });
+  };
+
   const handleSaveGlobalSettings = (next: GlobalSettings) => {
-    setGlobalSettings(saveGlobalSettings(next));
+    const saved = saveGlobalSettings(next);
+    setGlobalSettings(saved);
+    if (isDesktop && saved.attachedFilePath) {
+      void writeAttachedGlobalSettingsFile(saved.attachedFilePath, saved).catch((err) => {
+        setErrorBanner(err instanceof Error ? err.message : String(err));
+      });
+    }
   };
 
   const handleAttachGlobalFile = async () => {
@@ -419,8 +528,19 @@ export function App() {
       title: "Attach Global Settings File",
       filters: [{ name: "YAML Settings", extensions: ["yaml", "yml"] }],
     });
-    if (typeof selected === "string" && selected) {
-      setGlobalSettings((prev) => saveGlobalSettings({ ...prev, attachedFilePath: selected }));
+    if (typeof selected !== "string" || !selected) return;
+
+    try {
+      const loaded = await readAttachedGlobalSettingsFile(selected);
+      if (loaded) {
+        setGlobalSettings(saveGlobalSettings(loaded));
+      } else {
+        const next = saveGlobalSettings({ ...globalSettings, attachedFilePath: selected });
+        setGlobalSettings(next);
+        await writeAttachedGlobalSettingsFile(selected, next);
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -587,18 +707,89 @@ export function App() {
     };
   }, [projectPath, projectWordCount, projectWordCountGoal, triggerCelebration]);
 
+  const missingProjectModal = missingProject && (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/30 backdrop-blur-[1px] p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setMissingProject(null);
+      }}
+    >
+      <div className="w-full max-w-md bg-white border border-stone-200 rounded-xl shadow-xl overflow-hidden">
+        <div className="px-5 py-4 space-y-2">
+          <h3 className="text-sm font-semibold text-stone-900">
+            Project Folder Moved?
+          </h3>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            We couldn’t find <strong>{missingProject.name}</strong> at its last known location. If
+            you moved or renamed the folder, locate it to update the path.
+          </p>
+          <div
+            className="text-[11px] text-stone-400 font-mono truncate pt-0.5"
+            title={missingProject.path}
+          >
+            Last seen: {missingProject.path}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-stone-100 bg-stone-50/70">
+          <button
+            type="button"
+            onClick={() => {
+              const target = missingProject.path;
+              setMissingProject(null);
+              void handleForgetProject(target);
+            }}
+            className="px-2.5 py-1.5 text-xs font-medium rounded-md text-stone-500 hover:text-red-600 hover:bg-red-50"
+          >
+            Forget Project
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMissingProject(null)}
+              className="px-3 py-1.5 text-xs font-medium rounded-md text-stone-600 hover:bg-stone-200/70"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLocateMovedProject()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-stone-900 text-white hover:bg-stone-800"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>Locate Folder…</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   // Welcome screen when no project is mounted yet
   if (!service || !projectIndex) {
     return (
       <div className="h-full flex items-center justify-center bg-stone-50 p-8">
         <div className="max-w-md w-full bg-white border border-stone-200 rounded-xl shadow-sm p-8 text-center space-y-6">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-amber-100 text-amber-800">
-            <BookOpen className="w-6 h-6" />
-          </div>
+          <img
+            src="/app-icon.svg"
+            alt="You Are Write"
+            className="w-16 h-16 mx-auto rounded-2xl shadow-sm"
+          />
           <div>
-            <h1 className="text-xl font-semibold text-stone-900">Plenumonary</h1>
-            <p className="text-sm text-stone-500 mt-1">
-              File-backed, cloud-agnostic writing with automatic per-session drafting.
+            <h1 className="text-xl font-semibold text-stone-900">You Are Write</h1>
+            <p className="text-xs text-stone-400 mt-0.5">
+              by{" "}
+              <a
+                href="https://plenumonary.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-700 underline decoration-amber-700/40 underline-offset-2 hover:text-amber-800 hover:decoration-amber-800 transition-colors"
+              >
+                Plenumonary Studios
+              </a>
+            </p>
+            <p className="text-sm text-stone-500 mt-2">
+              No subscription, just writing.
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
@@ -621,7 +812,16 @@ export function App() {
               <span>Create New Project</span>
             </button>
           </div>
+          <div className="pt-4 border-t border-stone-100 flex items-start gap-2 text-left text-xs text-stone-500 leading-relaxed">
+            <Cloud className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+            <span>
+              Tip: Create your project folder inside <strong>iCloud</strong>,{" "}
+              <strong>OneDrive</strong>, or <strong>Google Drive</strong> to sync seamlessly across
+              devices.
+            </span>
+          </div>
         </div>
+        {missingProjectModal}
       </div>
     );
   }
@@ -632,6 +832,8 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
+      {demoMode && <DemoBanner />}
+
       {errorBanner && (
         <div className="bg-red-50 border-b border-red-200 px-4 py-2 text-xs text-red-800 flex items-center justify-between">
           <span>{errorBanner}</span>
@@ -656,6 +858,7 @@ export function App() {
               onOpenFolder={handleOpenFolder}
               onCreateProject={handleCreateProject}
               onSelectProject={handleSelectProject}
+              onForgetProject={(path) => void handleForgetProject(path)}
             />
             <Sidebar
               folders={projectIndex.folders}
@@ -782,6 +985,8 @@ export function App() {
         hasForkedInSession={
           activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
         }
+        demoMode={demoMode}
+        onToggleDemoMode={handleToggleDemoMode}
         showSidebar={showSidebar}
         showInspector={showInspector}
         onToggleSidebar={() => setShowSidebar((v) => !v)}
@@ -804,6 +1009,7 @@ export function App() {
       )}
 
       <CelebrationOverlay event={celebration} />
+      {missingProjectModal}
     </div>
   );
 }

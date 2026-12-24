@@ -91,13 +91,18 @@ fn collect_entries(root: &Path, current: &Path, out: &mut Vec<FileEntry>) -> Res
 #[tauri::command]
 pub fn open_project(
     root_path: String,
+    create_if_missing: Option<bool>,
     app: AppHandle,
     state: State<AppState>,
 ) -> Result<String, String> {
     let root = PathBuf::from(&root_path);
     if !root.exists() {
-        fs::create_dir_all(&root)
-            .map_err(|e| format!("Failed to create project directory {:?}: {}", root, e))?;
+        if create_if_missing.unwrap_or(false) {
+            fs::create_dir_all(&root)
+                .map_err(|e| format!("Failed to create project directory {:?}: {}", root, e))?;
+        } else {
+            return Err(format!("PROJECT_NOT_FOUND:{}", root_path));
+        }
     }
     if !root.is_dir() {
         return Err(format!("Selected path is not a directory: {}", root_path));
@@ -116,7 +121,16 @@ pub fn open_project(
         _watcher: watcher,
     });
 
-    Ok(canonical.to_string_lossy().into_owned())
+    let raw_canonical = canonical.to_string_lossy();
+    let display_path = if let Some(unc) = raw_canonical.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", unc)
+    } else if let Some(stripped) = raw_canonical.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw_canonical.into_owned()
+    };
+
+    Ok(display_path)
 }
 
 #[tauri::command]
@@ -197,4 +211,36 @@ pub fn rename_entry(
     }
     fs::rename(&old_full, &new_full)
         .map_err(|e| format!("Failed to rename '{}' -> '{}': {}", old_path, new_path, e))
+}
+
+fn validate_yaml_settings_path(file_path: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(file_path.trim());
+    if !path.is_absolute() {
+        return Err("Global settings file path must be absolute.".to_string());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext != "yaml" && ext != "yml" {
+        return Err("Global settings file must be a .yaml or .yml file.".to_string());
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+pub fn read_global_settings_file(file_path: String) -> Result<String, String> {
+    let path = validate_yaml_settings_path(&file_path)?;
+    if !path.exists() {
+        return Ok(String::new());
+    }
+    fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read global settings '{}': {}", file_path, e))
+}
+
+#[tauri::command]
+pub fn write_global_settings_file(file_path: String, content: String) -> Result<(), String> {
+    let path = validate_yaml_settings_path(&file_path)?;
+    write_file_atomic(&path, &content)
 }

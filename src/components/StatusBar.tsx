@@ -21,6 +21,8 @@ interface StatusBarProps {
   projectWordCountGoal?: number;
   autoDraftingEnabled: boolean;
   hasForkedInSession?: boolean;
+  demoMode?: boolean;
+  onToggleDemoMode?: () => void;
   showSidebar: boolean;
   showInspector: boolean;
   onToggleSidebar: () => void;
@@ -153,6 +155,8 @@ export function StatusBar({
   projectWordCountGoal,
   autoDraftingEnabled,
   hasForkedInSession = false,
+  demoMode = false,
+  onToggleDemoMode,
   showSidebar,
   showInspector,
   onToggleSidebar,
@@ -220,6 +224,21 @@ export function StatusBar({
       </div>
 
       <div className="flex items-center gap-2">
+        {import.meta.env.DEV && onToggleDemoMode && (
+          <button
+            type="button"
+            onClick={onToggleDemoMode}
+            title="Local dev toggle: preview Demo Mode UI on or off"
+            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+              demoMode
+                ? "bg-sky-100 border-sky-300 text-sky-900 hover:bg-sky-200/70"
+                : "bg-stone-200/70 border-stone-300 text-stone-500 hover:bg-stone-200"
+            }`}
+          >
+            DEV Demo: {demoMode ? "ON" : "OFF"}
+          </button>
+        )}
+
         <div className="relative group">
           <button
             type="button"

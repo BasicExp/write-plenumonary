@@ -95,7 +95,7 @@ export class ProjectService {
   async scaffoldNewProject(
     title: string,
     author?: string,
-    initialFolderName = "Manuscript",
+    initialFolderName = "Chapters",
     defaults?: Partial<
       Pick<
         ProjectManifest,
@@ -103,8 +103,10 @@ export class ProjectService {
       >
     >
   ): Promise<ProjectIndex> {
-    const folderName = sanitizeFolderName(initialFolderName);
-    const sectionSlug = "01-first-section";
+    const chaptersFolder = sanitizeFolderName(initialFolderName);
+    const notesFolder = "Notes";
+    const chapterSlug = "chapter-1";
+    const notesSlug = "brain-storming";
     const draftFile = generateDraftFileName([]);
 
     const baseManifest = createDefaultManifest(title, author ?? defaults?.author);
@@ -117,15 +119,23 @@ export class ProjectService {
         : {}),
       ...(defaults?.typography ? { typography: defaults.typography } : {}),
       ...(defaults?.toolbar ? { toolbar: defaults.toolbar } : {}),
-      folders: [{ name: folderName, sections: [sectionSlug] }],
+      folders: [
+        { name: chaptersFolder, sections: [chapterSlug] },
+        { name: notesFolder, sections: [notesSlug] },
+      ],
     };
 
     await this.adapter.createDir(".assets");
-    await this.adapter.createDir(`${folderName}/${sectionSlug}`);
+    await this.adapter.createDir(`${chaptersFolder}/${chapterSlug}`);
+    await this.adapter.createDir(`${notesFolder}/${notesSlug}`);
     await this.writeTracked(PROJECT_MANIFEST_FILE, serializeProjectManifest(manifest));
     await this.writeTracked(
-      `${folderName}/${sectionSlug}/${draftFile}`,
-      serializeDraftDocument({ title: "First Section", status: "draft" }, "")
+      `${chaptersFolder}/${chapterSlug}/${draftFile}`,
+      serializeDraftDocument({ title: "Chapter 1", status: "draft" }, "")
+    );
+    await this.writeTracked(
+      `${notesFolder}/${notesSlug}/${draftFile}`,
+      serializeDraftDocument({ title: "Brain Storming", status: "draft" }, "")
     );
 
     return this.loadProject(title);

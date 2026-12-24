@@ -215,39 +215,64 @@ export function SettingsModal({
 
         <form onSubmit={handleSubmit} className="flex flex-1 min-h-0">
           {/* Left navigation */}
-          <nav className="w-40 shrink-0 border-r border-stone-200 bg-stone-50/70 p-2.5 space-y-1">
-            <button
-              type="button"
-              onClick={() => setSection("global")}
-              className={navBtnClass(section === "global")}
-            >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>Global</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection("project")}
-              className={navBtnClass(section === "project")}
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Project</span>
-            </button>
+          <nav className="w-40 shrink-0 border-r border-stone-200 bg-stone-50/70 p-2.5 flex flex-col justify-between">
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setSection("global")}
+                className={navBtnClass(section === "global")}
+              >
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span>Global</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection("project")}
+                className={navBtnClass(section === "project")}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Project</span>
+              </button>
+            </div>
+
+            <div className="px-2 pt-3 mt-3 border-t border-stone-200/80 text-[11px] leading-snug text-stone-400">
+              <div className="font-semibold text-stone-600">You Are Write</div>
+              <a
+                href="https://plenumonary.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-700 underline decoration-amber-700/40 underline-offset-2 hover:text-amber-800 hover:decoration-amber-800 transition-colors"
+              >
+                Plenumonary Studios
+              </a>
+            </div>
           </nav>
 
           {/* Right content */}
           <div className="flex-1 flex flex-col min-w-0">
             <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
               {section === "project" ? (
-                <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
-                    Project Title
-                  </label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
-                  />
+                <div className="space-y-4">
+                  <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 min-w-0">
+                    <div className="text-xs font-semibold text-stone-800">Project Folder</div>
+                    <div
+                      className="text-[11px] text-stone-500 font-mono truncate mt-0.5"
+                      title={projectPath.replace(/^\\\\\?\\/, "")}
+                    >
+                      {projectPath.replace(/^\\\\\?\\/, "")}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                      Project Title
+                    </label>
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -488,11 +513,6 @@ export function SettingsModal({
                 </button>
               </div>
 
-              {section === "project" && (
-                <div className="text-[11px] text-stone-400 truncate" title={projectPath}>
-                  Folder: <span className="font-mono">{projectPath}</span>
-                </div>
-              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-stone-200 bg-stone-50/50 shrink-0">

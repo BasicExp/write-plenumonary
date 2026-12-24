@@ -324,6 +324,19 @@ export function Sidebar({
           );
         })}
       </div>
+
+      <div className="shrink-0 px-3 py-2.5 border-t border-stone-200/80 text-[11px] leading-snug text-stone-400">
+        <span className="font-semibold text-stone-600">You Are Write</span>
+        <span className="mx-1">·</span>
+        <a
+          href="https://plenumonary.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-amber-700 underline decoration-amber-700/40 underline-offset-2 hover:text-amber-800 hover:decoration-amber-800 transition-colors"
+        >
+          Plenumonary Studios
+        </a>
+      </div>
     </div>
   );
 }

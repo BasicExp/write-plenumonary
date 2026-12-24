@@ -18,6 +18,8 @@ pub fn run() {
             commands::create_dir,
             commands::delete_entry,
             commands::rename_entry,
+            commands::read_global_settings_file,
+            commands::write_global_settings_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Plenumonary");

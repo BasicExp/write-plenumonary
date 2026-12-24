@@ -5,6 +5,9 @@ node_modules/
 dist/
 src-tauri/target/
 
+# Netlify local link state
+.netlify/
+
 # OS & editor files
 .DS_Store
 Thumbs.db

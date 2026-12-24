@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Rounded amber badge -->
+  <rect width="128" height="128" rx="28" fill="#f59e0b"/>
+
+  <!-- Paper -->
+  <rect x="38" y="18" width="52" height="36" rx="5" fill="#ffffff"/>
+  <rect x="48" y="28" width="32" height="5" rx="2.5" fill="#f59e0b"/>
+  <rect x="48" y="38" width="22" height="5" rx="2.5" fill="#fcd34d"/>
+
+  <!-- Roller bar -->
+  <rect x="20" y="50" width="88" height="12" rx="6" fill="#451a03"/>
+
+  <!-- Body -->
+  <path d="M28 60 h72 l8 40 a8 8 0 0 1 -8 10 H28 a8 8 0 0 1 -8 -10 z" fill="#78350f"/>
+
+  <!-- Row of 3 keys -->
+  <circle cx="44" cy="73" r="5" fill="#fef3c7"/>
+  <circle cx="64" cy="73" r="5" fill="#fef3c7"/>
+  <circle cx="84" cy="73" r="5" fill="#fef3c7"/>
+
+  <!-- Row of 2 keys -->
+  <circle cx="54" cy="85" r="5" fill="#fef3c7"/>
+  <circle cx="74" cy="85" r="5" fill="#fef3c7"/>
+
+  <!-- Spacebar -->
+  <rect x="42" y="96" width="44" height="7" rx="3.5" fill="#fef3c7"/>
+</svg>
