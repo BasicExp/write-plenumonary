@@ -11,6 +11,7 @@ import { ConflictBanner } from "./components/ConflictBanner";
 import { DemoBanner } from "./components/DemoBanner";
 import { ExportModal } from "./components/ExportModal";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { WordGroupsModal } from "./components/WordGroupsModal";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
@@ -40,6 +41,12 @@ import {
   type ProjectManifest,
 } from "./lib/project/projectSchema";
 import { ProjectService, type LoadedDraft, type ProjectIndex } from "./lib/project/projectService";
+import {
+  createEmptyWordGroupsFile,
+  loadWordGroups,
+  saveWordGroups,
+  type WordGroupsFile,
+} from "./lib/project/wordGroups";
 import { countWords } from "./lib/project/wordCount";
 import { isTauriRuntime, LocalFilesystemAdapter } from "./lib/storage/localAdapter";
 import { MemoryStorageAdapter } from "./lib/storage/memoryAdapter";
@@ -75,6 +82,8 @@ export function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showWordGroups, setShowWordGroups] = useState(false);
+  const [wordGroups, setWordGroups] = useState<WordGroupsFile>(() => createEmptyWordGroupsFile());
   const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
@@ -205,6 +214,7 @@ export function App() {
         }
       }
       setProjectIndex(idx);
+      setWordGroups(await loadWordGroups(svc.adapter));
 
       if (isDesktop) {
         setRecentProjects(saveRecentProject({ id: path, name: idx.manifest.title, path }));
@@ -997,6 +1007,7 @@ export function App() {
         onToggleSidebar={() => setShowSidebar((v) => !v)}
         onToggleInspector={() => setShowInspector((v) => !v)}
         onToggleAutoDrafting={() => void handleToggleAutoDrafting()}
+        onOpenWordGroups={() => setShowWordGroups(true)}
       />
 
       {showSettings && (
@@ -1020,6 +1031,27 @@ export function App() {
           isDesktop={isDesktop}
           onFlushPendingSave={flushPendingSave}
           onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showWordGroups && (
+        <WordGroupsModal
+          wordGroups={wordGroups}
+          projectIndex={projectIndex}
+          service={service}
+          onSaveWordGroups={async (next) => {
+            await saveWordGroups(service.adapter, next);
+            setWordGroups(next);
+          }}
+          onFlushPendingSave={flushPendingSave}
+          onAfterBulkReplace={async () => {
+            await refreshIndex(service, projectIndex.manifest.title);
+            if (activeSectionId) {
+              await openSection(service, activeSectionId);
+            }
+          }}
+          onJumpToSection={(sectionId) => void openSection(service, sectionId)}
+          onClose={() => setShowWordGroups(false)}
         />
       )}
 
