@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   PanelLeft,
   PanelRight,
@@ -5,7 +6,8 @@ import {
   CheckCircle2,
   Loader2,
   AlertTriangle,
-  Settings,
+  FileText,
+  BookOpen,
 } from "lucide-react";
 import { formatWordCount } from "../lib/project/wordCount";
 
@@ -24,30 +26,122 @@ interface StatusBarProps {
   onToggleSidebar: () => void;
   onToggleInspector: () => void;
   onToggleAutoDrafting: () => void;
-  onOpenSettings: () => void;
 }
 
-function GoalMeter({ count, goal }: { count: number; goal?: number }) {
-  if (!goal || goal <= 0) return null;
-  const pct = Math.min(100, Math.round((count / goal) * 100));
-  const done = count >= goal;
+interface WordCountPillProps {
+  label: string;
+  icon: React.ReactNode;
+  count: number;
+  goal?: number;
+}
+
+function WordCountPill({ label, icon, count, goal }: WordCountPillProps) {
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setPinned(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPinned(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pinned]);
+
+  const hasGoal = Boolean(goal && goal > 0);
+  const pct = hasGoal ? Math.min(100, Math.round((count / goal!) * 100)) : 0;
+  const done = hasGoal && count >= goal!;
+  const remaining = hasGoal ? Math.max(0, goal! - count) : 0;
+  const showPopover = pinned || hovered;
+
   return (
-    <span
-      className="inline-flex items-center gap-1.5"
-      title={`${pct}% of ${formatWordCount(goal)} word goal`}
+    <div
+      ref={ref}
+      className="relative"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
-      <span className="w-14 h-1.5 rounded-full bg-stone-300/80 overflow-hidden inline-block">
-        <span
-          className={`block h-full rounded-full transition-all duration-300 ${
-            done ? "bg-emerald-600" : "bg-amber-500"
-          }`}
-          style={{ width: `${pct}%` }}
-        />
-      </span>
-      <span className={`tabular-nums text-[11px] ${done ? "text-emerald-700 font-medium" : "text-stone-500"}`}>
-        {pct}%
-      </span>
-    </span>
+      <button
+        type="button"
+        onClick={() => setPinned((v) => !v)}
+        aria-label={`${label} word count: ${formatWordCount(count)}`}
+        className={`relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tabular-nums transition-colors ${
+          done
+            ? "border-emerald-400/70 bg-white text-emerald-900"
+            : pinned
+              ? "border-amber-400 bg-white text-stone-900"
+              : "border-stone-300/90 bg-white/80 text-stone-700 hover:border-stone-400"
+        }`}
+      >
+        {hasGoal && (
+          <span
+            aria-hidden="true"
+            className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+              done ? "bg-emerald-500/20" : "bg-amber-500/20"
+            }`}
+            style={{ width: `${pct}%` }}
+          />
+        )}
+        <span className="relative flex items-center gap-1.5">
+          <span className={done ? "text-emerald-700" : "text-stone-500"}>{icon}</span>
+          <span>{formatWordCount(count)}</span>
+        </span>
+      </button>
+
+      {showPopover && (
+        <div
+          role="tooltip"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-52 px-3 py-2.5 rounded-lg bg-white border border-stone-200 shadow-lg text-xs text-stone-600 tabular-nums"
+        >
+          <div className="flex items-center gap-1.5 font-semibold text-stone-900 mb-1.5">
+            <span className={done ? "text-emerald-700" : "text-stone-500"}>{icon}</span>
+            <span>{label}</span>
+          </div>
+          <div className="flex items-center justify-between py-0.5">
+            <span className="text-stone-500">Current</span>
+            <strong className="text-stone-900">{formatWordCount(count)} words</strong>
+          </div>
+          {hasGoal ? (
+            <>
+              <div className="flex items-center justify-between py-0.5">
+                <span className="text-stone-500">Goal</span>
+                <span className="text-stone-800">{formatWordCount(goal!)} words</span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-stone-200 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    done ? "bg-emerald-600" : "bg-amber-500"
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between mt-1 text-[11px]">
+                <span className={done ? "text-emerald-700 font-medium" : "text-stone-500"}>
+                  {done ? "Goal reached!" : `${formatWordCount(remaining)} left`}
+                </span>
+                <span className={done ? "text-emerald-700 font-medium" : "text-stone-600"}>
+                  {pct}%
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="mt-1 pt-1 border-t border-stone-100 text-[11px] text-stone-400">
+              No word count goal set
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -64,7 +158,6 @@ export function StatusBar({
   onToggleSidebar,
   onToggleInspector,
   onToggleAutoDrafting,
-  onOpenSettings,
 }: StatusBarProps) {
   return (
     <footer className="h-9 shrink-0 border-t border-stone-200 bg-stone-100 px-3 flex items-center justify-between text-xs text-stone-600 select-none">
@@ -79,16 +172,6 @@ export function StatusBar({
           }`}
         >
           <PanelLeft className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          title="Project Settings"
-          aria-label="Project Settings"
-          className="p-1 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-200"
-        >
-          <Settings className="w-4 h-4" />
         </button>
 
         <div className="w-px h-3.5 bg-stone-300/80 mx-0.5" />
@@ -121,32 +204,19 @@ export function StatusBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-3 text-stone-500">
-        <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <span>
-            Section:{" "}
-            <strong className="text-stone-800">{formatWordCount(sectionWordCount)}</strong>
-            {sectionWordCountGoal && sectionWordCountGoal > 0 ? (
-              <span> / {formatWordCount(sectionWordCountGoal)}</span>
-            ) : (
-              " words"
-            )}
-          </span>
-          <GoalMeter count={sectionWordCount} goal={sectionWordCountGoal} />
-        </span>
-        <span className="text-stone-300">|</span>
-        <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <span>
-            Project:{" "}
-            <strong className="text-stone-800">{formatWordCount(projectWordCount)}</strong>
-            {projectWordCountGoal && projectWordCountGoal > 0 ? (
-              <span> / {formatWordCount(projectWordCountGoal)}</span>
-            ) : (
-              " words"
-            )}
-          </span>
-          <GoalMeter count={projectWordCount} goal={projectWordCountGoal} />
-        </span>
+      <div className="flex items-center gap-2">
+        <WordCountPill
+          label="Section"
+          icon={<FileText className="w-3 h-3 shrink-0" />}
+          count={sectionWordCount}
+          goal={sectionWordCountGoal}
+        />
+        <WordCountPill
+          label="Project"
+          icon={<BookOpen className="w-3 h-3 shrink-0" />}
+          count={projectWordCount}
+          goal={projectWordCountGoal}
+        />
       </div>
 
       <div className="flex items-center gap-2">

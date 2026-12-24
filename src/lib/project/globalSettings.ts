@@ -1,10 +1,19 @@
-import { DEFAULT_TAB_SIZE, type ProjectManifest } from "./projectSchema";
+import {
+  DEFAULT_TAB_SIZE,
+  normalizeEditorToolbar,
+  normalizeTypography,
+  type EditorToolbarSettings,
+  type ProjectManifest,
+  type TypographySettings,
+} from "./projectSchema";
 
 export interface GlobalSettings {
   author?: string;
   wordCountGoal?: number;
   tabSize: number;
   autoDrafting: boolean;
+  typography: TypographySettings;
+  toolbar: EditorToolbarSettings;
   /** Optional path to a user-chosen synced YAML file (desktop Tauri mode). */
   attachedFilePath?: string;
 }
@@ -15,6 +24,8 @@ export function getDefaultGlobalSettings(): GlobalSettings {
   return {
     tabSize: DEFAULT_TAB_SIZE,
     autoDrafting: true,
+    typography: normalizeTypography(),
+    toolbar: normalizeEditorToolbar(),
   };
 }
 
@@ -37,6 +48,8 @@ export function loadGlobalSettings(): GlobalSettings {
           ? Math.min(16, Math.max(2, Math.round(parsed.tabSize)))
           : DEFAULT_TAB_SIZE,
       autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
+      typography: normalizeTypography(parsed.typography),
+      toolbar: normalizeEditorToolbar(parsed.toolbar),
       attachedFilePath:
         typeof parsed.attachedFilePath === "string" && parsed.attachedFilePath.trim()
           ? parsed.attachedFilePath
@@ -56,6 +69,8 @@ export function saveGlobalSettings(settings: GlobalSettings): GlobalSettings {
         : undefined,
     tabSize: Math.min(16, Math.max(2, Math.round(settings.tabSize || DEFAULT_TAB_SIZE))),
     autoDrafting: Boolean(settings.autoDrafting),
+    typography: normalizeTypography(settings.typography),
+    toolbar: normalizeEditorToolbar(settings.toolbar),
     attachedFilePath: settings.attachedFilePath?.trim() || undefined,
   };
   if (typeof window !== "undefined") {
@@ -78,5 +93,7 @@ export function applyGlobalDefaultsToManifest(
     ...(globalSettings.wordCountGoal ? { wordCountGoal: globalSettings.wordCountGoal } : {}),
     tabSize: globalSettings.tabSize,
     autoDrafting: globalSettings.autoDrafting,
+    typography: normalizeTypography(globalSettings.typography),
+    toolbar: normalizeEditorToolbar(globalSettings.toolbar),
   };
 }

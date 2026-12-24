@@ -1,7 +1,26 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Globe, IndentIncrease, Paperclip, Save, X } from "lucide-react";
+import {
+  BookOpen,
+  Globe,
+  IndentIncrease,
+  Paperclip,
+  Save,
+  SlidersHorizontal,
+  Type,
+  X,
+} from "lucide-react";
+import { ensureGoogleFontLoaded } from "../lib/project/googleFonts";
 import type { GlobalSettings } from "../lib/project/globalSettings";
-import { DEFAULT_TAB_SIZE, type ProjectManifest } from "../lib/project/projectSchema";
+import {
+  DEFAULT_TAB_SIZE,
+  FONT_PRESETS,
+  normalizeEditorToolbar,
+  normalizeTypography,
+  type EditorToolbarSettings,
+  type FontStyleSetting,
+  type ProjectManifest,
+  type TypographySettings,
+} from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
 
 type SettingsSection = "project" | "global";
@@ -23,7 +42,28 @@ interface FieldDraft {
   wordCountGoal: string;
   tabSize: number;
   autoDrafting: boolean;
+  typography: TypographySettings;
+  toolbar: EditorToolbarSettings;
 }
+
+const TYPOGRAPHY_ROWS: { key: keyof TypographySettings; label: string }[] = [
+  { key: "h1", label: "H1" },
+  { key: "h2", label: "H2" },
+  { key: "h3", label: "H3" },
+  { key: "body", label: "Body" },
+];
+
+const TOOLBAR_OPTIONS: { key: keyof EditorToolbarSettings; label: string }[] = [
+  { key: "bold", label: "Bold" },
+  { key: "italic", label: "Italic" },
+  { key: "headings", label: "Headings (H1–H3)" },
+  { key: "sceneBreak", label: "Scene Break" },
+  { key: "bulletList", label: "Bullet List" },
+  { key: "orderedList", label: "Numbered List" },
+  { key: "blockquote", label: "Blockquote" },
+  { key: "fontFamily", label: "Font" },
+  { key: "fontSize", label: "Font Size" },
+];
 
 function parseGoal(raw: string): number | undefined {
   const digits = raw.replace(/[\s,]+/g, "");
@@ -59,6 +99,8 @@ export function SettingsModal({
     wordCountGoal: manifest.wordCountGoal ? formatWordCount(manifest.wordCountGoal) : "",
     tabSize: manifest.tabSize ?? DEFAULT_TAB_SIZE,
     autoDrafting: manifest.autoDrafting,
+    typography: normalizeTypography(manifest.typography),
+    toolbar: normalizeEditorToolbar(manifest.toolbar),
   });
 
   // Global draft
@@ -67,6 +109,8 @@ export function SettingsModal({
     wordCountGoal: globalSettings.wordCountGoal ? formatWordCount(globalSettings.wordCountGoal) : "",
     tabSize: globalSettings.tabSize ?? DEFAULT_TAB_SIZE,
     autoDrafting: globalSettings.autoDrafting,
+    typography: normalizeTypography(globalSettings.typography),
+    toolbar: normalizeEditorToolbar(globalSettings.toolbar),
   });
 
   useEffect(() => {
@@ -86,6 +130,39 @@ export function SettingsModal({
     }
   };
 
+  const updateTypographyRow = (
+    key: keyof TypographySettings,
+    patch: Partial<FontStyleSetting>
+  ) => {
+    const updater = (prev: FieldDraft): FieldDraft => ({
+      ...prev,
+      typography: {
+        ...prev.typography,
+        [key]: { ...prev.typography[key], ...patch },
+      },
+    });
+    if (section === "project") {
+      setProjectDraft(updater);
+    } else {
+      setGlobalDraft(updater);
+    }
+  };
+
+  const toggleToolbarOption = (key: keyof EditorToolbarSettings) => {
+    const updater = (prev: FieldDraft): FieldDraft => ({
+      ...prev,
+      toolbar: {
+        ...prev.toolbar,
+        [key]: !prev.toolbar[key],
+      },
+    });
+    if (section === "project") {
+      setProjectDraft(updater);
+    } else {
+      setGlobalDraft(updater);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveProject({
@@ -94,12 +171,16 @@ export function SettingsModal({
       wordCountGoal: parseGoal(projectDraft.wordCountGoal),
       tabSize: projectDraft.tabSize,
       autoDrafting: projectDraft.autoDrafting,
+      typography: normalizeTypography(projectDraft.typography),
+      toolbar: normalizeEditorToolbar(projectDraft.toolbar),
     });
     onSaveGlobal({
       author: globalDraft.author.trim() || undefined,
       wordCountGoal: parseGoal(globalDraft.wordCountGoal),
       tabSize: globalDraft.tabSize,
       autoDrafting: globalDraft.autoDrafting,
+      typography: normalizeTypography(globalDraft.typography),
+      toolbar: normalizeEditorToolbar(globalDraft.toolbar),
       attachedFilePath: globalSettings.attachedFilePath,
     });
     onClose();
@@ -169,9 +250,47 @@ export function SettingsModal({
                   />
                 </div>
               ) : (
-                <p className="text-xs text-stone-500 leading-relaxed">
-                  Default values applied automatically whenever you create a new project.
-                </p>
+                <div className="space-y-3">
+                  <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-stone-800">Settings File</div>
+                      <div
+                        className="text-[11px] text-stone-500 font-mono truncate mt-0.5"
+                        title={globalSettings.attachedFilePath || "Device-local defaults"}
+                      >
+                        {globalSettings.attachedFilePath || "Device-local defaults"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {globalSettings.attachedFilePath && (
+                        <button
+                          type="button"
+                          onClick={onDetachGlobalFile}
+                          className="px-2.5 py-1 text-xs font-medium rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
+                        >
+                          Detach
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!isDesktop}
+                        title={
+                          isDesktop
+                            ? "Attach a YAML settings file in a synced folder"
+                            : "Available in the desktop app"
+                        }
+                        onClick={onAttachGlobalFile}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-stone-200 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Paperclip className="w-3 h-3 shrink-0" />
+                        <span>Attach File…</span>
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-stone-500 leading-relaxed">
+                    Default values applied automatically whenever you create a new project.
+                  </p>
+                </div>
               )}
 
               <div className="grid grid-cols-2 gap-3">
@@ -200,6 +319,110 @@ export function SettingsModal({
                     placeholder={`e.g. ${formatWordCount(50000)}`}
                     className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none tabular-nums"
                   />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-stone-800">
+                  <Type className="w-4 h-4 text-stone-500 shrink-0" />
+                  <span>Typography</span>
+                </div>
+                <div className="space-y-2">
+                  {TYPOGRAPHY_ROWS.map(({ key, label }) => {
+                    const row = activeDraft.typography[key];
+                    return (
+                      <div key={key} className="flex items-center gap-2">
+                        <span className="w-10 shrink-0 text-xs font-medium text-stone-600">
+                          {label}
+                        </span>
+                        <select
+                          aria-label={`${label} font family`}
+                          value={row.fontFamily}
+                          onChange={(e) => {
+                            ensureGoogleFontLoaded(e.target.value);
+                            updateTypographyRow(key, { fontFamily: e.target.value });
+                          }}
+                          className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
+                        >
+                          <optgroup label="System Fonts">
+                            {FONT_PRESETS.filter((p) => p.group === "System").map((preset) => (
+                              <option key={preset.id} value={preset.stack}>
+                                {preset.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Google Fonts">
+                            {FONT_PRESETS.filter((p) => p.group === "Google Fonts").map((preset) => (
+                              <option key={preset.id} value={preset.stack}>
+                                {preset.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                        <div className="relative w-20 shrink-0">
+                          <input
+                            type="number"
+                            aria-label={`${label} font size`}
+                            min={10}
+                            max={72}
+                            value={row.fontSizePx}
+                            onChange={(e) => {
+                              const n = Number.parseInt(e.target.value, 10);
+                              if (Number.isFinite(n)) {
+                                updateTypographyRow(key, {
+                                  fontSizePx: Math.min(72, Math.max(10, n)),
+                                });
+                              }
+                            }}
+                            className="w-full pl-2 pr-6 py-1 text-xs tabular-nums bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
+                          />
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-stone-400">
+                            px
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-stone-800">
+                  <SlidersHorizontal className="w-4 h-4 text-stone-500 shrink-0" />
+                  <span>Editor Toolbar</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TOOLBAR_OPTIONS.map(({ key, label }) => {
+                    const enabled = activeDraft.toolbar[key];
+                    return (
+                      <div
+                        key={key}
+                        onClick={() => toggleToolbarOption(key)}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-white border border-stone-200/80 text-xs text-stone-700 cursor-pointer hover:border-stone-300 select-none"
+                      >
+                        <span className="truncate">{label}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label={label}
+                          aria-checked={enabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleToolbarOption(key);
+                          }}
+                          className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                            enabled ? "bg-amber-600" : "bg-stone-300"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                              enabled ? "translate-x-3" : "translate-x-0"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -265,46 +488,9 @@ export function SettingsModal({
                 </button>
               </div>
 
-              {section === "project" ? (
+              {section === "project" && (
                 <div className="text-[11px] text-stone-400 truncate" title={projectPath}>
                   Folder: <span className="font-mono">{projectPath}</span>
-                </div>
-              ) : (
-                <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-stone-800">Settings File</div>
-                    <div
-                      className="text-[11px] text-stone-500 font-mono truncate mt-0.5"
-                      title={globalSettings.attachedFilePath || "Device-local defaults"}
-                    >
-                      {globalSettings.attachedFilePath || "Device-local defaults"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {globalSettings.attachedFilePath && (
-                      <button
-                        type="button"
-                        onClick={onDetachGlobalFile}
-                        className="px-2.5 py-1 text-xs font-medium rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
-                      >
-                        Detach
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!isDesktop}
-                      title={
-                        isDesktop
-                          ? "Attach a YAML settings file in a synced folder"
-                          : "Available in the desktop app"
-                      }
-                      onClick={onAttachGlobalFile}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-stone-200 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Paperclip className="w-3 h-3 shrink-0" />
-                      <span>Attach File…</span>
-                    </button>
-                  </div>
                 </div>
               )}
             </div>

@@ -13,8 +13,8 @@
 /* Editorial Tiptap canvas styling */
 .tiptap {
   outline: none;
-  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
-  font-size: 1.125rem;
+  font-family: var(--editor-body-font, Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif);
+  font-size: var(--editor-body-size, 18px);
   line-height: 1.8;
   color: #1c1917;
   min-height: 60vh;
@@ -27,30 +27,30 @@
 }
 
 .tiptap h1 {
-  font-size: 1.875rem;
+  font-size: var(--editor-h1-size, 30px);
   font-weight: 700;
   line-height: 1.25;
   margin-top: 1.4em;
   margin-bottom: 0.6em;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--editor-h1-font, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 .tiptap h2 {
-  font-size: 1.45rem;
+  font-size: var(--editor-h2-size, 23px);
   font-weight: 600;
   line-height: 1.3;
   margin-top: 1.3em;
   margin-bottom: 0.5em;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--editor-h2-font, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 .tiptap h3 {
-  font-size: 1.2rem;
+  font-size: var(--editor-h3-size, 19px);
   font-weight: 600;
   line-height: 1.35;
   margin-top: 1.1em;
   margin-bottom: 0.45em;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--editor-h3-font, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 .tiptap blockquote {
@@ -86,4 +86,188 @@
   float: left;
   height: 0;
   pointer-events: none;
+}
+
+@keyframes beaver-pop-wave {
+  0% {
+    transform: translate(-50%, 105%);
+    opacity: 1;
+  }
+  20% {
+    transform: translate(-50%, 28%);
+  }
+  30%,
+  56% {
+    transform: translate(-50%, 18%);
+  }
+  64%,
+  86% {
+    transform: translate(-50%, 0%);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, 105%);
+    opacity: 1;
+  }
+}
+
+@keyframes beaver-look-around {
+  0%,
+  22% {
+    transform: translateX(0px);
+  }
+  30%,
+  38% {
+    transform: translateX(-2.8px);
+  }
+  45%,
+  54% {
+    transform: translateX(2.8px);
+  }
+  60%,
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+@keyframes beaver-head-tilt {
+  0%,
+  22% {
+    transform: rotate(0deg);
+  }
+  30%,
+  38% {
+    transform: rotate(-6deg);
+  }
+  45%,
+  54% {
+    transform: rotate(6deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes beaver-arm-wave {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  66% {
+    transform: rotate(-30deg);
+  }
+  72% {
+    transform: rotate(8deg);
+  }
+  78% {
+    transform: rotate(-28deg);
+  }
+  84% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes beaver-dance {
+  0% {
+    transform: translate(-220px, 0px) rotate(0deg);
+  }
+  10% {
+    transform: translate(calc(8vw - 90px), -28px) rotate(-10deg);
+  }
+  20% {
+    transform: translate(calc(18vw - 90px), 2px) rotate(9deg);
+  }
+  30% {
+    transform: translate(calc(28vw - 90px), -34px) rotate(-10deg);
+  }
+  40% {
+    transform: translate(calc(39vw - 90px), 2px) rotate(8deg);
+  }
+  50% {
+    transform: translate(calc(50vw - 90px), -48px) rotate(0deg) scale(1.1);
+  }
+  60% {
+    transform: translate(calc(61vw - 90px), 2px) rotate(-9deg);
+  }
+  70% {
+    transform: translate(calc(72vw - 90px), -32px) rotate(10deg);
+  }
+  80% {
+    transform: translate(calc(82vw - 90px), 2px) rotate(-9deg);
+  }
+  90% {
+    transform: translate(calc(92vw - 90px), -26px) rotate(10deg);
+  }
+  100% {
+    transform: translate(calc(100vw + 220px), 0px) rotate(0deg);
+  }
+}
+
+@keyframes beaver-tail-wag {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes beaver-arm-dance-left {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes beaver-arm-dance-right {
+  0%,
+  100% {
+    transform: rotate(18deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+
+.beaver-wave-container {
+  animation: beaver-pop-wave 4.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.beaver-wave-head {
+  transform-origin: 50px 52px;
+  animation: beaver-head-tilt 4.2s ease-in-out forwards;
+}
+
+.beaver-wave-pupils {
+  animation: beaver-look-around 4.2s ease-in-out forwards;
+}
+
+.beaver-wave-arm {
+  transform-origin: 72px 62px;
+  animation: beaver-arm-wave 4.2s ease-in-out forwards;
+}
+
+.beaver-dance-container {
+  animation: beaver-dance 4.8s ease-in-out forwards;
+}
+
+.beaver-dance-tail {
+  transform-origin: 26px 82px;
+  animation: beaver-tail-wag 0.35s ease-in-out infinite;
+}
+
+.beaver-dance-arm-left {
+  transform-origin: 28px 62px;
+  animation: beaver-arm-dance-left 0.35s ease-in-out infinite;
+}
+
+.beaver-dance-arm-right {
+  transform-origin: 72px 62px;
+  animation: beaver-arm-dance-right 0.35s ease-in-out infinite;
 }

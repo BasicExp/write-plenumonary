@@ -5,7 +5,106 @@ export interface FolderManifestEntry {
   sections: string[];
 }
 
+import { FONT_PRESETS } from "./googleFonts";
+
+export { FONT_PRESETS };
+
 export const DEFAULT_TAB_SIZE = 8;
+
+export interface FontStyleSetting {
+  fontFamily: string;
+  fontSizePx: number;
+}
+
+export interface TypographySettings {
+  h1: FontStyleSetting;
+  h2: FontStyleSetting;
+  h3: FontStyleSetting;
+  body: FontStyleSetting;
+}
+
+export const DEFAULT_TYPOGRAPHY: TypographySettings = {
+  h1: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 30 },
+  h2: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 23 },
+  h3: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 19 },
+  body: { fontFamily: FONT_PRESETS[0].stack, fontSizePx: 18 },
+};
+
+function parseFontStyle(raw: unknown, fallback: FontStyleSetting): FontStyleSetting {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...fallback };
+  const obj = raw as Record<string, unknown>;
+  const fontFamily =
+    typeof obj.fontFamily === "string" && obj.fontFamily.trim()
+      ? obj.fontFamily.trim()
+      : fallback.fontFamily;
+  const fontSizePx =
+    typeof obj.fontSizePx === "number" && Number.isFinite(obj.fontSizePx)
+      ? Math.min(72, Math.max(10, Math.round(obj.fontSizePx)))
+      : fallback.fontSizePx;
+  return { fontFamily, fontSizePx };
+}
+
+export function normalizeTypography(raw?: unknown): TypographySettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      h1: { ...DEFAULT_TYPOGRAPHY.h1 },
+      h2: { ...DEFAULT_TYPOGRAPHY.h2 },
+      h3: { ...DEFAULT_TYPOGRAPHY.h3 },
+      body: { ...DEFAULT_TYPOGRAPHY.body },
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    h1: parseFontStyle(obj.h1, DEFAULT_TYPOGRAPHY.h1),
+    h2: parseFontStyle(obj.h2, DEFAULT_TYPOGRAPHY.h2),
+    h3: parseFontStyle(obj.h3, DEFAULT_TYPOGRAPHY.h3),
+    body: parseFontStyle(obj.body, DEFAULT_TYPOGRAPHY.body),
+  };
+}
+
+export interface EditorToolbarSettings {
+  bold: boolean;
+  italic: boolean;
+  headings: boolean;
+  blockquote: boolean;
+  bulletList: boolean;
+  orderedList: boolean;
+  sceneBreak: boolean;
+  fontFamily: boolean;
+  fontSize: boolean;
+}
+
+export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
+  bold: true,
+  italic: true,
+  headings: true,
+  blockquote: false,
+  bulletList: false,
+  orderedList: false,
+  sceneBreak: true,
+  fontFamily: false,
+  fontSize: false,
+};
+
+export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_EDITOR_TOOLBAR };
+  }
+  const obj = raw as Record<string, unknown>;
+  const pick = (key: keyof EditorToolbarSettings) =>
+    typeof obj[key] === "boolean" ? (obj[key] as boolean) : DEFAULT_EDITOR_TOOLBAR[key];
+  return {
+    bold: pick("bold"),
+    italic: pick("italic"),
+    headings: pick("headings"),
+    blockquote: pick("blockquote"),
+    bulletList: pick("bulletList"),
+    orderedList: pick("orderedList"),
+    sceneBreak: pick("sceneBreak"),
+    fontFamily: pick("fontFamily"),
+    fontSize: pick("fontSize"),
+  };
+}
 
 export interface ProjectManifest {
   schemaVersion: number;
@@ -14,6 +113,8 @@ export interface ProjectManifest {
   autoDrafting: boolean;
   wordCountGoal?: number;
   tabSize?: number;
+  typography?: TypographySettings;
+  toolbar?: EditorToolbarSettings;
   folders: FolderManifestEntry[];
   createdAt?: string;
   [key: string]: unknown;
@@ -45,6 +146,8 @@ export interface DraftFrontmatter {
   status?: string;
   synopsis?: string;
   wordCountGoal?: number;
+  fontFamily?: string;
+  fontSizePx?: number;
   [key: string]: unknown;
 }
 
@@ -96,6 +199,8 @@ export function parseProjectManifest(raw: string, fallbackTitle = "Untitled Proj
         typeof obj.tabSize === "number" && Number.isFinite(obj.tabSize)
           ? Math.min(16, Math.max(2, Math.round(obj.tabSize)))
           : undefined,
+      typography: obj.typography ? normalizeTypography(obj.typography) : undefined,
+      toolbar: obj.toolbar ? normalizeEditorToolbar(obj.toolbar) : undefined,
       folders,
       createdAt: typeof obj.createdAt === "string" ? obj.createdAt : undefined,
     };

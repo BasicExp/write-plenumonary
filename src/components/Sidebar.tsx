@@ -12,8 +12,9 @@ import {
   Pencil,
   Lock,
 } from "lucide-react";
-import { normalizeSectionStatus } from "../lib/project/projectSchema";
+import { normalizeSectionStatus, SECTION_STATUSES } from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
+import { STATUS_CHIP_STYLES } from "./StatusChipDropdown";
 import type { FolderSummary } from "../lib/project/projectService";
 
 interface SidebarProps {
@@ -205,6 +206,10 @@ export function Sidebar({
                 <div className="mt-0.5 pl-4 space-y-0.5">
                   {folder.sections.map((section, idx) => {
                     const isActive = section.id === activeSectionId;
+                    const sectionStatus = normalizeSectionStatus(section.status);
+                    const statusStyle = STATUS_CHIP_STYLES[sectionStatus];
+                    const statusLabel =
+                      SECTION_STATUSES.find((s) => s.value === sectionStatus)?.label ?? "Draft";
                     return (
                       <div
                         key={section.id}
@@ -215,6 +220,12 @@ export function Sidebar({
                         }`}
                         onClick={() => onSelectSection(section.id)}
                       >
+                        <span
+                          title={`Status: ${statusLabel}`}
+                          aria-label={`Status: ${statusLabel}`}
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: statusStyle.dot }}
+                        />
                         <FileText
                           className={`w-3.5 h-3.5 shrink-0 ${
                             isActive ? "text-amber-700" : "text-stone-400"

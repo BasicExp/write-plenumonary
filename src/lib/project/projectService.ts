@@ -96,7 +96,12 @@ export class ProjectService {
     title: string,
     author?: string,
     initialFolderName = "Manuscript",
-    defaults?: Partial<Pick<ProjectManifest, "author" | "wordCountGoal" | "tabSize" | "autoDrafting">>
+    defaults?: Partial<
+      Pick<
+        ProjectManifest,
+        "author" | "wordCountGoal" | "tabSize" | "autoDrafting" | "typography" | "toolbar"
+      >
+    >
   ): Promise<ProjectIndex> {
     const folderName = sanitizeFolderName(initialFolderName);
     const sectionSlug = "01-first-section";
@@ -110,6 +115,8 @@ export class ProjectService {
       ...(typeof defaults?.autoDrafting === "boolean"
         ? { autoDrafting: defaults.autoDrafting }
         : {}),
+      ...(defaults?.typography ? { typography: defaults.typography } : {}),
+      ...(defaults?.toolbar ? { toolbar: defaults.toolbar } : {}),
       folders: [{ name: folderName, sections: [sectionSlug] }],
     };
 

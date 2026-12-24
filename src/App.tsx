@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { BookOpen, FolderOpen, FolderPlus, Lock, RotateCcw, Unlock } from "lucide-react";
 import { TiptapEditor } from "./lib/editor/TiptapEditor";
+import {
+  CelebrationOverlay,
+  type CelebrationEvent,
+  type CelebrationKind,
+} from "./components/CelebrationOverlay";
 import { ConflictBanner } from "./components/ConflictBanner";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
@@ -62,7 +67,23 @@ export function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
+  const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const prevSectionGoalStateRef = useRef<{
+    sectionId: string | null;
+    goal?: number;
+    count: number;
+  }>({ sectionId: null, goal: undefined, count: 0 });
+  const prevProjectGoalStateRef = useRef<{
+    projectPath: string;
+    goal?: number;
+    count: number;
+  }>({ projectPath: "", goal: undefined, count: 0 });
+
+  const triggerCelebration = useCallback((kind: CelebrationKind) => {
+    setCelebration((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
 
   const isDirtyRef = useRef(false);
   const pendingSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -291,10 +312,17 @@ export function App() {
 
   const handleUpdateFrontmatter = useCallback(
     (patch: Partial<DraftFrontmatter>) => {
+      if (patch.status !== undefined) {
+        const prevStatus = normalizeSectionStatus(latestStateRef.current.frontmatter.status);
+        const nextStatus = normalizeSectionStatus(patch.status);
+        if (prevStatus !== "finished" && nextStatus === "finished") {
+          triggerCelebration("section");
+        }
+      }
       setFrontmatter((prev) => ({ ...prev, ...patch }));
       scheduleAutosave();
     },
-    [scheduleAutosave]
+    [scheduleAutosave, triggerCelebration]
   );
 
   const handleOpenFolder = async () => {
@@ -512,6 +540,52 @@ export function App() {
   };
 
   const sectionWordCount = useMemo(() => countWords(editorBody), [editorBody]);
+  const sectionWordCountGoal =
+    typeof frontmatter.wordCountGoal === "number" && frontmatter.wordCountGoal > 0
+      ? frontmatter.wordCountGoal
+      : undefined;
+  const projectWordCount = projectIndex?.totalWordCount ?? 0;
+  const projectWordCountGoal = projectIndex?.manifest.wordCountGoal;
+
+  // Trigger section celebration when crossing the section word count goal
+  useEffect(() => {
+    const prev = prevSectionGoalStateRef.current;
+    if (
+      activeSectionId &&
+      prev.sectionId === activeSectionId &&
+      sectionWordCountGoal &&
+      prev.goal === sectionWordCountGoal &&
+      prev.count < sectionWordCountGoal &&
+      sectionWordCount >= sectionWordCountGoal
+    ) {
+      triggerCelebration("section");
+    }
+    prevSectionGoalStateRef.current = {
+      sectionId: activeSectionId,
+      goal: sectionWordCountGoal,
+      count: sectionWordCount,
+    };
+  }, [activeSectionId, sectionWordCount, sectionWordCountGoal, triggerCelebration]);
+
+  // Trigger larger celebration when crossing the project word count goal
+  useEffect(() => {
+    const prev = prevProjectGoalStateRef.current;
+    if (
+      projectPath &&
+      prev.projectPath === projectPath &&
+      projectWordCountGoal &&
+      prev.goal === projectWordCountGoal &&
+      prev.count < projectWordCountGoal &&
+      projectWordCount >= projectWordCountGoal
+    ) {
+      triggerCelebration("project");
+    }
+    prevProjectGoalStateRef.current = {
+      projectPath,
+      goal: projectWordCountGoal,
+      count: projectWordCount,
+    };
+  }, [projectPath, projectWordCount, projectWordCountGoal, triggerCelebration]);
 
   // Welcome screen when no project is mounted yet
   if (!service || !projectIndex) {
@@ -659,10 +733,20 @@ export function App() {
               heading={typeof frontmatter.title === "string" ? frontmatter.title : ""}
               subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
               tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
+              typography={projectIndex.manifest.typography}
+              toolbar={projectIndex.manifest.toolbar}
+              fontFamilyOverride={
+                typeof frontmatter.fontFamily === "string" ? frontmatter.fontFamily : undefined
+              }
+              fontSizeOverride={
+                typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
+              }
               readOnly={isEditorLocked}
               onChange={handleEditorChange}
               onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
               onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
+              onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
+              onOpenSettings={() => setShowSettings(true)}
             />
           ) : (
             <div className="flex-1 flex items-center justify-center text-sm text-stone-400">
@@ -703,7 +787,6 @@ export function App() {
         onToggleSidebar={() => setShowSidebar((v) => !v)}
         onToggleInspector={() => setShowInspector((v) => !v)}
         onToggleAutoDrafting={() => void handleToggleAutoDrafting()}
-        onOpenSettings={() => setShowSettings(true)}
       />
 
       {showSettings && (
@@ -719,6 +802,8 @@ export function App() {
           onClose={() => setShowSettings(false)}
         />
       )}
+
+      <CelebrationOverlay event={celebration} />
     </div>
   );
 }

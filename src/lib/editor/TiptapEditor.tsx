@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { useEditor, EditorContent, Extension } from "@tiptap/react";
+import { useEditor, EditorContent, Extension, Mark } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
 import { Markdown } from "tiptap-markdown";
+import { ensureGoogleFontLoaded } from "../project/googleFonts";
+import {
+  DEFAULT_EDITOR_TOOLBAR,
+  DEFAULT_TYPOGRAPHY,
+  FONT_PRESETS,
+  type EditorToolbarSettings,
+  type TypographySettings,
+} from "../project/projectSchema";
 import {
   Bold,
   Italic,
@@ -16,7 +24,44 @@ import {
   Minus,
   Undo2,
   Redo2,
+  Settings,
 } from "lucide-react";
+
+const InlineTextStyle = Mark.create({
+  name: "inlineTextStyle",
+  addAttributes() {
+    return {
+      fontFamily: {
+        default: null,
+        parseHTML: (el) => el.style.fontFamily || null,
+        renderHTML: () => ({}),
+      },
+      fontSize: {
+        default: null,
+        parseHTML: (el) => el.style.fontSize || null,
+        renderHTML: () => ({}),
+      },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "span",
+        getAttrs: (node) => {
+          const el = node as HTMLElement;
+          if (!el.style?.fontFamily && !el.style?.fontSize) return false;
+          return {};
+        },
+      },
+    ];
+  },
+  renderHTML({ mark }) {
+    const parts: string[] = [];
+    if (mark.attrs.fontFamily) parts.push(`font-family: ${mark.attrs.fontFamily}`);
+    if (mark.attrs.fontSize) parts.push(`font-size: ${mark.attrs.fontSize}`);
+    return parts.length > 0 ? ["span", { style: parts.join("; ") }, 0] : ["span", {}, 0];
+  },
+});
 
 const TabIndent = Extension.create({
   name: "tabIndent",
@@ -62,10 +107,16 @@ interface TiptapEditorProps {
   heading?: string;
   subheading?: string;
   tabSize?: number;
+  typography?: TypographySettings;
+  toolbar?: EditorToolbarSettings;
+  fontFamilyOverride?: string;
+  fontSizeOverride?: number;
   readOnly?: boolean;
   onChange: (markdown: string) => void;
   onHeadingChange?: (value: string) => void;
   onSubheadingChange?: (value: string) => void;
+  onFontOverrideChange?: (patch: { fontFamily?: string; fontSizePx?: number }) => void;
+  onOpenSettings?: () => void;
 }
 
 export function TiptapEditor({
@@ -74,16 +125,23 @@ export function TiptapEditor({
   heading = "",
   subheading = "",
   tabSize = 8,
+  typography = DEFAULT_TYPOGRAPHY,
+  toolbar = DEFAULT_EDITOR_TOOLBAR,
+  fontFamilyOverride,
+  fontSizeOverride,
   readOnly = false,
   onChange,
   onHeadingChange,
   onSubheadingChange,
+  onFontOverrideChange,
+  onOpenSettings,
 }: TiptapEditorProps) {
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
   const subheadingRef = useRef<HTMLInputElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
   const [revealSubheading, setRevealSubheading] = useState(false);
+  const [, setSelectionTick] = useState(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -92,13 +150,14 @@ export function TiptapEditor({
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
       }),
+      InlineTextStyle,
       TabIndent,
       Typography,
       Placeholder.configure({
         placeholder: "Begin writing…",
       }),
       Markdown.configure({
-        html: false,
+        html: true,
         tightLists: true,
         bulletListMarker: "-",
         transformPastedText: true,
@@ -107,6 +166,9 @@ export function TiptapEditor({
     ],
     content: markdown,
     editable: !readOnly,
+    onSelectionUpdate: () => {
+      setSelectionTick((t) => t + 1);
+    },
     onUpdate: ({ editor: instance }) => {
       if (isApplyingExternal.current) return;
       const mdStorage = instance.storage.markdown as { getMarkdown: () => string } | undefined;
@@ -131,6 +193,19 @@ export function TiptapEditor({
     }
   }, [editor, documentKey, markdown]);
 
+  const effectiveBodyFont = fontFamilyOverride || typography.body.fontFamily;
+  const effectiveBodySize =
+    typeof fontSizeOverride === "number" && fontSizeOverride > 0
+      ? fontSizeOverride
+      : typography.body.fontSizePx;
+
+  useEffect(() => {
+    ensureGoogleFontLoaded(typography.h1.fontFamily);
+    ensureGoogleFontLoaded(typography.h2.fontFamily);
+    ensureGoogleFontLoaded(typography.h3.fontFamily);
+    ensureGoogleFontLoaded(effectiveBodyFont);
+  }, [typography, effectiveBodyFont]);
+
   useEffect(() => {
     if (revealSubheading && pendingSubheadingFocusRef.current) {
       pendingSubheadingFocusRef.current = false;
@@ -142,6 +217,54 @@ export function TiptapEditor({
     return null;
   }
 
+  const activeInlineAttrs = editor.getAttributes("inlineTextStyle") as {
+    fontFamily?: string | null;
+    fontSize?: string | null;
+  };
+  const currentInlineFont = activeInlineAttrs.fontFamily ?? "";
+  const currentInlineSize = activeInlineAttrs.fontSize
+    ? activeInlineAttrs.fontSize.replace(/px$/i, "")
+    : "";
+
+  const applyInlineStyle = (
+    patch: { fontFamily?: string | null; fontSize?: string | null },
+    refocus = true
+  ) => {
+    const nextAttrs = {
+      fontFamily:
+        patch.fontFamily !== undefined ? patch.fontFamily : activeInlineAttrs.fontFamily ?? null,
+      fontSize: patch.fontSize !== undefined ? patch.fontSize : activeInlineAttrs.fontSize ?? null,
+    };
+    const hasSelection = !editor.state.selection.empty;
+    if (!nextAttrs.fontFamily && !nextAttrs.fontSize) {
+      if (hasSelection) {
+        if (refocus) {
+          editor.chain().focus().unsetMark("inlineTextStyle").run();
+        } else {
+          editor.commands.unsetMark("inlineTextStyle");
+        }
+      } else if (refocus) {
+        editor.chain().focus().unsetMark("inlineTextStyle", { extendEmptyMarkRange: true }).run();
+      } else {
+        editor.commands.unsetMark("inlineTextStyle", { extendEmptyMarkRange: true });
+      }
+      setSelectionTick((t) => t + 1);
+      return;
+    }
+    if (nextAttrs.fontFamily) {
+      ensureGoogleFontLoaded(nextAttrs.fontFamily);
+    }
+    if (refocus) {
+      editor.chain().focus().setMark("inlineTextStyle", nextAttrs).run();
+    } else {
+      editor.commands.setMark("inlineTextStyle", nextAttrs);
+    }
+    setSelectionTick((t) => t + 1);
+  };
+
+  // Suppress unused-var lint for kept section-level prop
+  void onFontOverrideChange;
+
   const btnClass = (active: boolean) =>
     `p-1.5 rounded transition-colors ${
       active
@@ -149,108 +272,235 @@ export function TiptapEditor({
         : "text-stone-500 hover:text-stone-900 hover:bg-stone-100"
     }`;
 
+  const showFormatGroup = toolbar.bold || toolbar.italic;
+  const showHeadingGroup = toolbar.headings;
+  const showBlockGroup =
+    toolbar.blockquote || toolbar.bulletList || toolbar.orderedList || toolbar.sceneBreak;
+  const showFontGroup = toolbar.fontFamily || toolbar.fontSize;
+
   return (
     <div className="flex flex-col h-full">
-      {!readOnly && (
+      {(!readOnly || onOpenSettings) && (
         <div className="flex items-center gap-0.5 px-6 py-2 border-b border-stone-200/80 bg-stone-50/90 backdrop-blur-sm sticky top-0 z-10">
-          <button
-            type="button"
-            title="Bold"
-            onClick={() => editor.chain().focus().toggleBold().run()}
-            className={btnClass(editor.isActive("bold"))}
-          >
-            <Bold className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Italic"
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-            className={btnClass(editor.isActive("italic"))}
-          >
-            <Italic className="w-4 h-4" />
-          </button>
-          <div className="w-px h-4 bg-stone-200 mx-1.5" />
-          <button
-            type="button"
-            title="Heading 1"
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-            className={btnClass(editor.isActive("heading", { level: 1 }))}
-          >
-            <Heading1 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Heading 2"
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-            className={btnClass(editor.isActive("heading", { level: 2 }))}
-          >
-            <Heading2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Heading 3"
-            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-            className={btnClass(editor.isActive("heading", { level: 3 }))}
-          >
-            <Heading3 className="w-4 h-4" />
-          </button>
-          <div className="w-px h-4 bg-stone-200 mx-1.5" />
-          <button
-            type="button"
-            title="Blockquote"
-            onClick={() => editor.chain().focus().toggleBlockquote().run()}
-            className={btnClass(editor.isActive("blockquote"))}
-          >
-            <Quote className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Bullet List"
-            onClick={() => editor.chain().focus().toggleBulletList().run()}
-            className={btnClass(editor.isActive("bulletList"))}
-          >
-            <List className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Numbered List"
-            onClick={() => editor.chain().focus().toggleOrderedList().run()}
-            className={btnClass(editor.isActive("orderedList"))}
-          >
-            <ListOrdered className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Scene Break"
-            onClick={() => editor.chain().focus().setHorizontalRule().run()}
-            className={btnClass(false)}
-          >
-            <Minus className="w-4 h-4" />
-          </button>
+          {!readOnly && (
+            <>
+              {toolbar.bold && (
+                <button
+                  type="button"
+                  title="Bold"
+                  onClick={() => editor.chain().focus().toggleBold().run()}
+                  className={btnClass(editor.isActive("bold"))}
+                >
+                  <Bold className="w-4 h-4" />
+                </button>
+              )}
+              {toolbar.italic && (
+                <button
+                  type="button"
+                  title="Italic"
+                  onClick={() => editor.chain().focus().toggleItalic().run()}
+                  className={btnClass(editor.isActive("italic"))}
+                >
+                  <Italic className="w-4 h-4" />
+                </button>
+              )}
+              {showFormatGroup && showHeadingGroup && (
+                <div className="w-px h-4 bg-stone-200 mx-1.5" />
+              )}
+              {toolbar.headings && (
+                <>
+                  <button
+                    type="button"
+                    title="Heading 1"
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                    className={btnClass(editor.isActive("heading", { level: 1 }))}
+                  >
+                    <Heading1 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Heading 2"
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                    className={btnClass(editor.isActive("heading", { level: 2 }))}
+                  >
+                    <Heading2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Heading 3"
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+                    className={btnClass(editor.isActive("heading", { level: 3 }))}
+                  >
+                    <Heading3 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              {(showFormatGroup || showHeadingGroup) && showBlockGroup && (
+                <div className="w-px h-4 bg-stone-200 mx-1.5" />
+              )}
+              {toolbar.blockquote && (
+                <button
+                  type="button"
+                  title="Blockquote"
+                  onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                  className={btnClass(editor.isActive("blockquote"))}
+                >
+                  <Quote className="w-4 h-4" />
+                </button>
+              )}
+              {toolbar.bulletList && (
+                <button
+                  type="button"
+                  title="Bullet List"
+                  onClick={() => editor.chain().focus().toggleBulletList().run()}
+                  className={btnClass(editor.isActive("bulletList"))}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+              )}
+              {toolbar.orderedList && (
+                <button
+                  type="button"
+                  title="Numbered List"
+                  onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                  className={btnClass(editor.isActive("orderedList"))}
+                >
+                  <ListOrdered className="w-4 h-4" />
+                </button>
+              )}
+              {toolbar.sceneBreak && (
+                <button
+                  type="button"
+                  title="Scene Break"
+                  onClick={() => editor.chain().focus().setHorizontalRule().run()}
+                  className={btnClass(false)}
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+              )}
+              {(showFormatGroup || showHeadingGroup || showBlockGroup) && showFontGroup && (
+                <div className="w-px h-4 bg-stone-200 mx-1.5" />
+              )}
+              {toolbar.fontFamily && (
+                <select
+                  aria-label="Selection font family"
+                  title="Set font for selected text"
+                  value={currentInlineFont}
+                  onChange={(e) => {
+                    applyInlineStyle({ fontFamily: e.target.value || null });
+                  }}
+                  className="h-7 max-w-[140px] px-2 text-xs bg-white border border-stone-200 rounded text-stone-700 focus:border-amber-500 outline-none"
+                >
+                  <option value="">Default font</option>
+                  <optgroup label="System Fonts">
+                    {FONT_PRESETS.filter((p) => p.group === "System").map((preset) => (
+                      <option key={preset.id} value={preset.stack}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Google Fonts">
+                    {FONT_PRESETS.filter((p) => p.group === "Google Fonts").map((preset) => (
+                      <option key={preset.id} value={preset.stack}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              )}
+              {toolbar.fontSize && (
+                <div className="relative w-16 ml-1">
+                  <input
+                    type="number"
+                    aria-label="Selection font size"
+                    title="Set font size for selected text (px)"
+                    min={10}
+                    max={72}
+                    placeholder={String(effectiveBodySize)}
+                    value={currentInlineSize}
+                    onChange={(e) => {
+                      if (!e.target.value) {
+                        applyInlineStyle({ fontSize: null }, false);
+                        return;
+                      }
+                      const n = Number.parseInt(e.target.value, 10);
+                      if (Number.isFinite(n)) {
+                        applyInlineStyle(
+                          {
+                            fontSize: `${Math.min(72, Math.max(10, n))}px`,
+                          },
+                          false
+                        );
+                      }
+                    }}
+                    className="w-full h-7 pl-2 pr-5 text-xs tabular-nums bg-white border border-stone-200 rounded text-stone-700 focus:border-amber-500 outline-none"
+                  />
+                  <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-stone-400">
+                    px
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+
           <div className="flex-1" />
-          <button
-            type="button"
-            title="Undo"
-            onClick={() => editor.chain().focus().undo().run()}
-            disabled={!editor.can().undo()}
-            className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-30"
-          >
-            <Undo2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Redo"
-            onClick={() => editor.chain().focus().redo().run()}
-            disabled={!editor.can().redo()}
-            className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-30"
-          >
-            <Redo2 className="w-4 h-4" />
-          </button>
+
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                title="Undo"
+                onClick={() => editor.chain().focus().undo().run()}
+                disabled={!editor.can().undo()}
+                className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-30"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="Redo"
+                onClick={() => editor.chain().focus().redo().run()}
+                disabled={!editor.can().redo()}
+                className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-30"
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          {onOpenSettings && (
+            <>
+              {!readOnly && <div className="w-px h-4 bg-stone-200 mx-1.5" />}
+              <button
+                type="button"
+                title="Settings"
+                aria-label="Settings"
+                onClick={onOpenSettings}
+                className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </>
+          )}
         </div>
       )}
 
       <div className="flex-1 overflow-y-auto px-10 py-10">
-        <div className="max-w-4xl mx-auto">
+        <div
+          className="max-w-4xl mx-auto"
+          style={
+            {
+              "--editor-body-font": effectiveBodyFont,
+              "--editor-body-size": `${effectiveBodySize}px`,
+              "--editor-h1-font": typography.h1.fontFamily,
+              "--editor-h1-size": `${typography.h1.fontSizePx}px`,
+              "--editor-h2-font": typography.h2.fontFamily,
+              "--editor-h2-size": `${typography.h2.fontSizePx}px`,
+              "--editor-h3-font": typography.h3.fontFamily,
+              "--editor-h3-size": `${typography.h3.fontSizePx}px`,
+            } as React.CSSProperties
+          }
+        >
           {(heading.trim() || subheading.trim() || revealSubheading) && (
             <header className="text-center mb-10 pb-6 border-b border-stone-200/70">
               {heading.trim() && (
@@ -272,7 +522,11 @@ export function TiptapEditor({
                     }
                   }}
                   placeholder="Heading"
-                  className="w-full text-center font-serif text-3xl font-semibold tracking-tight text-stone-900 bg-transparent border-none outline-none focus:ring-0 placeholder:text-stone-300 placeholder:italic placeholder:font-normal"
+                  style={{
+                    fontFamily: typography.h1.fontFamily,
+                    fontSize: `${typography.h1.fontSizePx}px`,
+                  }}
+                  className="w-full text-center font-semibold tracking-tight text-stone-900 bg-transparent border-none outline-none focus:ring-0 placeholder:text-stone-300 placeholder:italic placeholder:font-normal"
                 />
               )}
               {(subheading.trim() || revealSubheading) && (
