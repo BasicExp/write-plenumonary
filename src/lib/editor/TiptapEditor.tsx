@@ -33,12 +33,21 @@ const InlineTextStyle = Mark.create({
     return {
       fontFamily: {
         default: null,
-        parseHTML: (el) => el.style.fontFamily || null,
+        parseHTML: (el) => {
+          const val = el.style.fontFamily?.trim();
+          if (!val || val.length > 200 || /url\s*\(|[<>{};\\`]/i.test(val)) return null;
+          return /^[a-zA-Z0-9\s,"'-]+$/.test(val) ? val : null;
+        },
         renderHTML: () => ({}),
       },
       fontSize: {
         default: null,
-        parseHTML: (el) => el.style.fontSize || null,
+        parseHTML: (el) => {
+          const m = el.style.fontSize?.trim().match(/^(\d{1,2})px$/i);
+          if (!m) return null;
+          const n = Number.parseInt(m[1], 10);
+          return n >= 10 && n <= 72 ? `${n}px` : null;
+        },
         renderHTML: () => ({}),
       },
     };

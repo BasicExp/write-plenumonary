@@ -8,6 +8,8 @@ use commands::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::open_project,
@@ -20,6 +22,7 @@ pub fn run() {
             commands::rename_entry,
             commands::read_global_settings_file,
             commands::write_global_settings_file,
+            commands::write_export_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Plenumonary");

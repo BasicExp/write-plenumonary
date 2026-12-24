@@ -244,3 +244,20 @@ pub fn write_global_settings_file(file_path: String, content: String) -> Result<
     let path = validate_yaml_settings_path(&file_path)?;
     write_file_atomic(&path, &content)
 }
+
+#[tauri::command]
+pub fn write_export_file(file_path: String, content: String) -> Result<(), String> {
+    let path = PathBuf::from(file_path.trim());
+    if !path.is_absolute() {
+        return Err("Export file path must be absolute.".to_string());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext != "html" && ext != "htm" {
+        return Err("Export file must be an .html file.".to_string());
+    }
+    write_file_atomic(&path, &content)
+}
