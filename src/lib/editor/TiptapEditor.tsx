@@ -5,6 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
 import { Markdown } from "tiptap-markdown";
 import { ensureGoogleFontLoaded } from "../project/googleFonts";
+import { buildWholeWordRegex } from "../project/wordGroups";
 import {
   DEFAULT_EDITOR_TOOLBAR,
   DEFAULT_TYPOGRAPHY,
@@ -157,6 +158,12 @@ interface TiptapEditorProps {
   fontFamilyOverride?: string;
   fontSizeOverride?: number;
   readOnly?: boolean;
+  focusMatch?: {
+    term: string;
+    occurrenceIndex: number;
+    nonce: number;
+    matchSubstring?: boolean;
+  } | null;
   onChange: (markdown: string) => void;
   onHeadingChange?: (value: string) => void;
   onSubheadingChange?: (value: string) => void;
@@ -175,6 +182,7 @@ export function TiptapEditor({
   fontFamilyOverride,
   fontSizeOverride,
   readOnly = false,
+  focusMatch = null,
   onChange,
   onHeadingChange,
   onSubheadingChange,
@@ -186,6 +194,7 @@ export function TiptapEditor({
   const contentContainerRef = useRef<HTMLDivElement>(null);
   const [autoPageBreaks, setAutoPageBreaks] = useState<Array<{ y: number; pageNumber: number }>>([]);
   const subheadingRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
   const [revealSubheading, setRevealSubheading] = useState(false);
   const [, setSelectionTick] = useState(0);
@@ -241,6 +250,17 @@ export function TiptapEditor({
     }
   }, [editor, documentKey, markdown]);
 
+  useEffect(() => {
+    if (!editor || readOnly || focusMatch) return;
+    window.requestAnimationFrame(() => {
+      editor.chain().focus("end", { scrollIntoView: false }).run();
+      const container = scrollContainerRef.current;
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+      }
+    });
+  }, [editor, documentKey, readOnly, focusMatch]);
+
   const effectiveBodyFont = fontFamilyOverride || typography.body.fontFamily;
   const effectiveBodySize =
     typeof fontSizeOverride === "number" && fontSizeOverride > 0
@@ -260,6 +280,58 @@ export function TiptapEditor({
       subheadingRef.current?.focus();
     }
   }, [revealSubheading]);
+
+  useEffect(() => {
+    if (!editor || !focusMatch || !focusMatch.term.trim()) return;
+    const regex = focusMatch.matchSubstring
+      ? new RegExp(
+          focusMatch.term
+            .trim()
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replace(/['’]/g, "['’]")
+            .replace(/["“”]/g, '["“”]'),
+          "gi"
+        )
+      : buildWholeWordRegex(focusMatch.term);
+
+    let seen = 0;
+    let foundFrom: number | null = null;
+    let foundTo: number | null = null;
+
+    editor.state.doc.descendants((node, pos) => {
+      if (foundFrom !== null) return false;
+      if (!node.isText || !node.text) return;
+      regex.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(node.text)) !== null) {
+        if (seen === focusMatch.occurrenceIndex) {
+          foundFrom = pos + match.index;
+          foundTo = pos + match.index + match[0].length;
+          return false;
+        }
+        seen += 1;
+      }
+    });
+
+    if (foundFrom !== null && foundTo !== null) {
+      const targetFrom = foundFrom;
+      const targetTo = foundTo;
+      window.requestAnimationFrame(() => {
+        editor.chain().setTextSelection({ from: targetFrom, to: targetTo }).focus(undefined, { scrollIntoView: false }).run();
+        const container = scrollContainerRef.current;
+        if (!container) return;
+        try {
+          const coords = editor.view.coordsAtPos(targetFrom);
+          const containerRect = container.getBoundingClientRect();
+          const targetTop =
+            container.scrollTop + (coords.top - containerRect.top) - containerRect.height / 2;
+          container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+        } catch {
+          editor.commands.scrollIntoView();
+        }
+      });
+    }
+  }, [editor, documentKey, focusMatch]);
 
   useEffect(() => {
     const container = contentContainerRef.current;
@@ -611,7 +683,7 @@ export function TiptapEditor({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-10 py-10">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-10 py-10">
         <div
           ref={contentContainerRef}
           className="relative max-w-4xl mx-auto"

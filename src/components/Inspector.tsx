@@ -1,4 +1,4 @@
-import { History, Lock, Plus, RotateCcw, Target } from "lucide-react";
+import { History, Lock, Plus, Target } from "lucide-react";
 import { formatDraftDisplayLabel } from "../lib/project/autoDrafting";
 import {
   normalizeSectionStatus,
@@ -16,7 +16,6 @@ interface InspectorProps {
   onUpdateFrontmatter: (patch: Partial<DraftFrontmatter>) => void;
   onSelectDraft: (draftFile: string) => void;
   onCreateManualDraft: () => void;
-  onRestoreDraft: (draftFile: string) => void;
 }
 
 export function Inspector({
@@ -28,7 +27,6 @@ export function Inspector({
   onUpdateFrontmatter,
   onSelectDraft,
   onCreateManualDraft,
-  onRestoreDraft,
 }: InspectorProps) {
   const newestFirst = [...allDrafts].reverse();
   const latestDraft = allDrafts[allDrafts.length - 1];
@@ -101,7 +99,13 @@ export function Inspector({
         </div>
 
         <div className="pt-1.5 flex items-center gap-1.5 border-t border-stone-200/70">
-          <Target className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+          <Target
+            className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+              typeof frontmatter.wordCountGoal === "number" && frontmatter.wordCountGoal > 0
+                ? "text-amber-700"
+                : "text-stone-400"
+            }`}
+          />
           <input
             type="text"
             inputMode="numeric"
@@ -140,11 +144,11 @@ export function Inspector({
           <button
             type="button"
             onClick={onCreateManualDraft}
-            title="Create a new draft snapshot now"
-            className="flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 hover:border-stone-300"
+            title="New draft"
+            aria-label="New draft"
+            className="p-0.5 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
           >
-            <Plus className="w-3 h-3" />
-            <span>New Draft</span>
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -172,20 +176,6 @@ export function Inspector({
                     </span>
                   )}
                 </div>
-
-                {isSelected && !isLatest && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRestoreDraft(draftFile);
-                    }}
-                    className="mt-2 w-full flex items-center justify-center gap-1.5 px-2 py-1 text-xs font-medium rounded bg-stone-900 text-white hover:bg-stone-800"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Restore as New Draft</span>
-                  </button>
-                )}
               </div>
             );
           })}
