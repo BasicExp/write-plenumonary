@@ -156,6 +156,7 @@ export function TiptapEditor({
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
   const subheadingRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
   const [revealSubheading, setRevealSubheading] = useState(false);
   const [, setSelectionTick] = useState(0);
@@ -213,7 +214,11 @@ export function TiptapEditor({
   useEffect(() => {
     if (!editor || readOnly || focusMatch) return;
     window.requestAnimationFrame(() => {
-      editor.chain().focus("end").scrollIntoView().run();
+      editor.chain().focus("end", { scrollIntoView: false }).run();
+      const container = scrollContainerRef.current;
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+      }
     });
   }, [editor, documentKey, readOnly, focusMatch]);
 
@@ -273,7 +278,18 @@ export function TiptapEditor({
       const targetFrom = foundFrom;
       const targetTo = foundTo;
       window.requestAnimationFrame(() => {
-        editor.chain().focus().setTextSelection({ from: targetFrom, to: targetTo }).scrollIntoView().run();
+        editor.chain().setTextSelection({ from: targetFrom, to: targetTo }).focus(undefined, { scrollIntoView: false }).run();
+        const container = scrollContainerRef.current;
+        if (!container) return;
+        try {
+          const coords = editor.view.coordsAtPos(targetFrom);
+          const containerRect = container.getBoundingClientRect();
+          const targetTop =
+            container.scrollTop + (coords.top - containerRect.top) - containerRect.height / 2;
+          container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+        } catch {
+          editor.commands.scrollIntoView();
+        }
       });
     }
   }, [editor, documentKey, focusMatch]);
@@ -550,7 +566,7 @@ export function TiptapEditor({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-10 py-10">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-10 py-10">
         <div
           className="max-w-4xl mx-auto"
           style={
