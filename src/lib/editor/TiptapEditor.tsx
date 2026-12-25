@@ -121,6 +121,7 @@ interface TiptapEditorProps {
   fontFamilyOverride?: string;
   fontSizeOverride?: number;
   readOnly?: boolean;
+  focusMatch?: { term: string; occurrenceIndex: number; nonce: number } | null;
   onChange: (markdown: string) => void;
   onHeadingChange?: (value: string) => void;
   onSubheadingChange?: (value: string) => void;
@@ -139,6 +140,7 @@ export function TiptapEditor({
   fontFamilyOverride,
   fontSizeOverride,
   readOnly = false,
+  focusMatch = null,
   onChange,
   onHeadingChange,
   onSubheadingChange,
@@ -221,6 +223,42 @@ export function TiptapEditor({
       subheadingRef.current?.focus();
     }
   }, [revealSubheading]);
+
+  useEffect(() => {
+    if (!editor || !focusMatch || !focusMatch.term.trim()) return;
+    const trimmed = focusMatch.term.trim();
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const prefix = /^\w/.test(trimmed) ? "\\b" : "";
+    const suffix = /\w$/.test(trimmed) ? "\\b" : "";
+    const regex = new RegExp(`${prefix}${escaped}${suffix}`, "gi");
+
+    let seen = 0;
+    let foundFrom: number | null = null;
+    let foundTo: number | null = null;
+
+    editor.state.doc.descendants((node, pos) => {
+      if (foundFrom !== null) return false;
+      if (!node.isText || !node.text) return;
+      regex.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(node.text)) !== null) {
+        if (seen === focusMatch.occurrenceIndex) {
+          foundFrom = pos + match.index;
+          foundTo = pos + match.index + match[0].length;
+          return false;
+        }
+        seen += 1;
+      }
+    });
+
+    if (foundFrom !== null && foundTo !== null) {
+      const targetFrom = foundFrom;
+      const targetTo = foundTo;
+      window.requestAnimationFrame(() => {
+        editor.chain().focus().setTextSelection({ from: targetFrom, to: targetTo }).scrollIntoView().run();
+      });
+    }
+  }, [editor, documentKey, focusMatch]);
 
   if (!editor) {
     return null;

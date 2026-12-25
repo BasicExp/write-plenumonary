@@ -12,6 +12,7 @@ import { DemoBanner } from "./components/DemoBanner";
 import { ExportModal } from "./components/ExportModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { WordGroupEditor } from "./components/WordGroupEditor";
+import { WordGroupInspector } from "./components/WordGroupInspector";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
@@ -86,6 +87,11 @@ export function App() {
   const [showExport, setShowExport] = useState(false);
   const [activeWordGroupId, setActiveWordGroupId] = useState<string | null>(null);
   const [wordGroups, setWordGroups] = useState<WordGroupsFile>(() => createEmptyWordGroupsFile());
+  const [focusMatch, setFocusMatch] = useState<{
+    term: string;
+    occurrenceIndex: number;
+    nonce: number;
+  } | null>(null);
   const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
@@ -912,18 +918,6 @@ export function App() {
                   setActiveWordGroupId(created.id);
                 })();
               }}
-              onRenameWordGroup={(groupId, newName) => {
-                void (async () => {
-                  const next = {
-                    ...wordGroups,
-                    groups: wordGroups.groups.map((g) =>
-                      g.id === groupId ? { ...g, name: newName } : g
-                    ),
-                  };
-                  await saveWordGroups(service.adapter, next);
-                  setWordGroups(next);
-                })();
-              }}
               onDeleteWordGroup={(group) => {
                 void (async () => {
                   if (
@@ -960,22 +954,6 @@ export function App() {
                 await saveWordGroups(service.adapter, next);
                 setWordGroups(next);
               }}
-              onDeleteGroup={async (group) => {
-                if (
-                  !window.confirm(
-                    `Delete word group "${group.name}"? This does not edit your prose.`
-                  )
-                ) {
-                  return;
-                }
-                const next = {
-                  ...wordGroups,
-                  groups: wordGroups.groups.filter((g) => g.id !== group.id),
-                };
-                await saveWordGroups(service.adapter, next);
-                setWordGroups(next);
-                setActiveWordGroupId(null);
-              }}
               onFlushPendingSave={flushPendingSave}
               onAfterBulkReplace={async () => {
                 await refreshIndex(service, projectIndex.manifest.title);
@@ -987,7 +965,10 @@ export function App() {
                   setReloadNonce((n) => n + 1);
                 }
               }}
-              onJumpToSection={(sectionId) => void openSection(service, sectionId)}
+              onJumpToUsage={(sectionId, term, occurrenceIndex) => {
+                setFocusMatch({ term, occurrenceIndex, nonce: Date.now() });
+                void openSection(service, sectionId);
+              }}
             />
           ) : (
             <>
@@ -1061,6 +1042,7 @@ export function App() {
                     typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
                   }
                   readOnly={isEditorLocked}
+                  focusMatch={focusMatch}
                   onChange={handleEditorChange}
                   onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
@@ -1075,6 +1057,19 @@ export function App() {
             </>
           )}
         </main>
+
+        {showInspector &&
+          activeWordGroupId &&
+          wordGroups.groups.some((g) => g.id === activeWordGroupId) && (
+            <WordGroupInspector
+              group={wordGroups.groups.find((g) => g.id === activeWordGroupId)!}
+              wordGroups={wordGroups}
+              onSaveWordGroups={async (next) => {
+                await saveWordGroups(service.adapter, next);
+                setWordGroups(next);
+              }}
+            />
+          )}
 
         {showInspector && !activeWordGroupId && activeSectionId && loadedDraft && (
           <Inspector

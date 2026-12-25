@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Plus, Replace, Search, Tags, Trash2 } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
   findWordUsagesAcrossProject,
@@ -15,10 +15,9 @@ interface WordGroupEditorProps {
   projectIndex: ProjectIndex;
   service: ProjectService;
   onSaveWordGroups: (next: WordGroupsFile) => Promise<void>;
-  onDeleteGroup: (group: WordGroup) => Promise<void>;
   onFlushPendingSave: () => Promise<void>;
   onAfterBulkReplace: (sectionsUpdated: number, totalReplacements: number) => Promise<void>;
-  onJumpToSection: (sectionId: string) => void;
+  onJumpToUsage: (sectionId: string, term: string, occurrenceIndex: number) => void;
 }
 
 export function WordGroupEditor({
@@ -27,13 +26,10 @@ export function WordGroupEditor({
   projectIndex,
   service,
   onSaveWordGroups,
-  onDeleteGroup,
   onFlushPendingSave,
   onAfterBulkReplace,
-  onJumpToSection,
+  onJumpToUsage,
 }: WordGroupEditorProps) {
-  const [nameDraft, setNameDraft] = useState(group.name);
-  const [descriptionDraft, setDescriptionDraft] = useState(group.description ?? "");
   const [newWordTerm, setNewWordTerm] = useState("");
 
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
@@ -47,8 +43,6 @@ export function WordGroupEditor({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setNameDraft(group.name);
-    setDescriptionDraft(group.description ?? "");
     setActiveTerm(null);
     setUsages([]);
     setReplacingTerm(null);
@@ -56,44 +50,11 @@ export function WordGroupEditor({
     setStatusMessage(null);
   }, [group.id]);
 
-  useEffect(() => {
-    setNameDraft(group.name);
-  }, [group.name]);
-
-  useEffect(() => {
-    setDescriptionDraft(group.description ?? "");
-  }, [group.description]);
-
   const updateGroups = async (nextGroups: WordGroup[]) => {
     await onSaveWordGroups({
       ...wordGroups,
       groups: nextGroups,
     });
-  };
-
-  const commitName = async () => {
-    const trimmed = nameDraft.trim();
-    if (!trimmed) {
-      setNameDraft(group.name);
-      return;
-    }
-    if (trimmed === group.name) return;
-    const next = wordGroups.groups.map((g) => (g.id === group.id ? { ...g, name: trimmed } : g));
-    await updateGroups(next);
-  };
-
-  const commitDescription = async () => {
-    const trimmed = descriptionDraft.trim();
-    const current = group.description?.trim() ?? "";
-    if (trimmed === current) return;
-    const next = wordGroups.groups.map((g) =>
-      g.id === group.id
-        ? trimmed
-          ? { ...g, description: trimmed }
-          : { id: g.id, name: g.name, words: g.words }
-        : g
-    );
-    await updateGroups(next);
   };
 
   const handleAddWord = async (e: React.FormEvent) => {
@@ -136,7 +97,12 @@ export function WordGroupEditor({
     }
   };
 
-  const handleFindUsages = async (term: string) => {
+  const handleToggleUsages = async (term: string) => {
+    if (activeTerm === term) {
+      setActiveTerm(null);
+      setUsages([]);
+      return;
+    }
     setActiveTerm(term);
     setReplacingTerm(null);
     setSearching(true);
@@ -191,54 +157,7 @@ export function WordGroupEditor({
 
   return (
     <div className="flex-1 overflow-y-auto px-10 py-10">
-      <div className="max-w-3xl mx-auto space-y-6">
-        <header className="space-y-3 pb-5 border-b border-stone-200/80">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700">
-                <Tags className="w-3.5 h-3.5" />
-                <span>Word Group</span>
-              </div>
-              <input
-                type="text"
-                aria-label="Word group name"
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                onBlur={() => void commitName()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.currentTarget.blur();
-                  } else if (e.key === "Escape") {
-                    setNameDraft(group.name);
-                    e.currentTarget.blur();
-                  }
-                }}
-                placeholder="Group name"
-                className="w-full text-2xl font-semibold tracking-tight text-stone-900 bg-transparent border-b border-transparent hover:border-stone-200 focus:border-amber-500 outline-none py-0.5 transition-colors"
-              />
-            </div>
-            <button
-              type="button"
-              title="Delete word group"
-              onClick={() => void onDeleteGroup(group)}
-              className="mt-5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-stone-500 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
-          </div>
-
-          <textarea
-            aria-label="Word group description"
-            value={descriptionDraft}
-            onChange={(e) => setDescriptionDraft(e.target.value)}
-            onBlur={() => void commitDescription()}
-            rows={2}
-            placeholder="Add a description for this word group…"
-            className="w-full px-3 py-2 text-sm text-stone-700 bg-white/80 border border-stone-200 rounded-lg focus:border-amber-500 focus:bg-white outline-none resize-y placeholder:text-stone-400"
-          />
-        </header>
-
+      <div className="max-w-3xl mx-auto space-y-5">
         {statusMessage && (
           <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
             {statusMessage}
@@ -296,8 +215,9 @@ export function WordGroupEditor({
                     </button>
                     <button
                       type="button"
-                      title="Find usages across project"
-                      onClick={() => void handleFindUsages(entry.term)}
+                      aria-expanded={isShowingUsages}
+                      title={isShowingUsages ? "Hide usages" : "Show usages across project"}
+                      onClick={() => void handleToggleUsages(entry.term)}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors ${
                         isShowingUsages
                           ? "bg-amber-100 text-amber-900"
@@ -305,7 +225,7 @@ export function WordGroupEditor({
                       }`}
                     >
                       <Search className="w-3.5 h-3.5" />
-                      <span>Find</span>
+                      <span>Usages</span>
                     </button>
                     <button
                       type="button"
@@ -370,25 +290,38 @@ export function WordGroupEditor({
                       </div>
                     ) : (
                       usages.map((u) => (
-                        <div key={u.sectionId} className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => onJumpToSection(u.sectionId)}
-                            className="text-xs font-semibold text-amber-800 hover:underline flex items-center gap-1.5"
-                          >
-                            <span>
-                              {u.folderName} / {u.sectionTitle}
-                            </span>
-                            <span className="text-[11px] font-normal text-stone-400">
-                              ({u.matchCount})
-                            </span>
-                          </button>
+                        <div key={u.sectionId} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onJumpToUsage(u.sectionId, entry.term, 0)}
+                              className="text-xs font-semibold text-amber-800 hover:underline flex items-center gap-1.5"
+                            >
+                              <span>
+                                {u.folderName} / {u.sectionTitle}
+                              </span>
+                              <span className="text-[11px] font-normal text-stone-400">
+                                ({u.matchCount})
+                              </span>
+                            </button>
+                          </div>
                           {u.snippets.map((s, idx) => (
                             <div
                               key={idx}
-                              className="text-xs text-stone-600 pl-2.5 border-l-2 border-stone-200 font-serif"
+                              className="flex items-center justify-between gap-2 pl-2.5 border-l-2 border-stone-200"
                             >
-                              {s}
+                              <span className="text-xs text-stone-600 font-serif truncate">
+                                {s}
+                              </span>
+                              <button
+                                type="button"
+                                title="Jump to usage in section"
+                                aria-label="Jump to usage in section"
+                                onClick={() => onJumpToUsage(u.sectionId, entry.term, idx)}
+                                className="p-1 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
+                              >
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           ))}
                         </div>
