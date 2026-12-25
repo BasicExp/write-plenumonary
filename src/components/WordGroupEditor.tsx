@@ -218,9 +218,9 @@ export function WordGroupEditor({
         <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-stone-100/80 border border-stone-200/80 text-xs leading-relaxed text-stone-600">
           <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
           <p>
-            Word groups lump together associated ideas — like characters, places, or terms — so you
-            can keep track of them, find usages, and update them everywhere at once. Matches only
-            find exact whole words and ignore capitalization.
+            Use word groups to keep related words together, like characters, places, or terms. You
+            can look them up, check where they appear, and update them everywhere at once. Matches
+            only look for exact whole words and ignore capitalization.
           </p>
         </div>
 
