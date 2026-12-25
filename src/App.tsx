@@ -1113,7 +1113,6 @@ export function App() {
             onUpdateFrontmatter={handleUpdateFrontmatter}
             onSelectDraft={(df) => void openSection(service, activeSectionId, df)}
             onCreateManualDraft={() => void handleCreateManualDraft()}
-            onRestoreDraft={(df) => void handleRestoreDraft(df)}
           />
         )}
       </div>

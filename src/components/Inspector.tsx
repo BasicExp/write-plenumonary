@@ -1,4 +1,4 @@
-import { History, Lock, Plus, RotateCcw, Target } from "lucide-react";
+import { History, Lock, Plus, Target } from "lucide-react";
 import { formatDraftDisplayLabel } from "../lib/project/autoDrafting";
 import {
   normalizeSectionStatus,
@@ -16,7 +16,6 @@ interface InspectorProps {
   onUpdateFrontmatter: (patch: Partial<DraftFrontmatter>) => void;
   onSelectDraft: (draftFile: string) => void;
   onCreateManualDraft: () => void;
-  onRestoreDraft: (draftFile: string) => void;
 }
 
 export function Inspector({
@@ -28,7 +27,6 @@ export function Inspector({
   onUpdateFrontmatter,
   onSelectDraft,
   onCreateManualDraft,
-  onRestoreDraft,
 }: InspectorProps) {
   const newestFirst = [...allDrafts].reverse();
   const latestDraft = allDrafts[allDrafts.length - 1];
@@ -178,20 +176,6 @@ export function Inspector({
                     </span>
                   )}
                 </div>
-
-                {isSelected && !isLatest && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRestoreDraft(draftFile);
-                    }}
-                    className="mt-2 w-full flex items-center justify-center gap-1.5 px-2 py-1 text-xs font-medium rounded bg-stone-900 text-white hover:bg-stone-800"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Restore as New Draft</span>
-                  </button>
-                )}
               </div>
             );
           })}
