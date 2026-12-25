@@ -80,6 +80,42 @@
   width: 40%;
 }
 
+.tiptap div[data-page-break],
+.tiptap div.page-break {
+  position: relative;
+  border-top: 2px dashed #d6d3d1;
+  margin: 2.5rem 0;
+  height: 0;
+  user-select: none;
+}
+
+.tiptap div[data-page-break]::after,
+.tiptap div.page-break::after {
+  content: "Page Break";
+  position: absolute;
+  top: -0.75em;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fafaf9;
+  padding: 0 0.75rem;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a8a29e;
+}
+
+.tiptap div[data-page-break].ProseMirror-selectednode,
+.tiptap div.page-break.ProseMirror-selectednode {
+  border-top-color: #d97706;
+}
+
+.tiptap div[data-page-break].ProseMirror-selectednode::after,
+.tiptap div.page-break.ProseMirror-selectednode::after {
+  color: #b45309;
+}
+
 .tiptap p.is-editor-empty:first-child::before {
   color: #a8a29e;
   content: attr(data-placeholder);
