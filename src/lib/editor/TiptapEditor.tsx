@@ -208,7 +208,7 @@ export function TiptapEditor({
   useEffect(() => {
     if (!editor || readOnly || focusMatch) return;
     window.requestAnimationFrame(() => {
-      editor.commands.focus("end");
+      editor.chain().focus("end").scrollIntoView().run();
     });
   }, [editor, documentKey, readOnly, focusMatch]);
 
