@@ -50,10 +50,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -102,11 +102,11 @@ jobs:
           releaseBody: |
             Automated desktop build published from `main`. Pick the installer for your system:
 
-            - **Windows:** `.msi` or `-setup.exe` (`x64` for standard PCs, `arm64` for ARM PCs)
+            - **Windows:** `-setup.exe` (`x64` for standard PCs, `arm64` for ARM PCs)
             - **macOS:** `.dmg` (universal build for both Apple Silicon & Intel Macs)
-            - **Linux:** `.AppImage` or `.deb` (`amd64` / `x86_64` or `arm64` / `aarch64`)
+            - **Linux:** `.AppImage` (`amd64` for standard PCs, `aarch64` for ARM PCs)
 
-            *(The `.app.tar.gz` archive and `latest.json` are used by You Are Write's in-app auto-updater—most users should grab the `.dmg` instead.)*
+            *(The `.sig` files, `.app.tar.gz` archive, and `latest.json` are used by You Are Write's in-app auto-updater.)*
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
