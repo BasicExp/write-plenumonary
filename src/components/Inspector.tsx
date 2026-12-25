@@ -101,7 +101,13 @@ export function Inspector({
         </div>
 
         <div className="pt-1.5 flex items-center gap-1.5 border-t border-stone-200/70">
-          <Target className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+          <Target
+            className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+              typeof frontmatter.wordCountGoal === "number" && frontmatter.wordCountGoal > 0
+                ? "text-amber-700"
+                : "text-stone-400"
+            }`}
+          />
           <input
             type="text"
             inputMode="numeric"
