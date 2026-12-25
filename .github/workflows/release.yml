@@ -110,3 +110,53 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  finalize-release:
+    needs: publish-tauri
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Update release notes with direct download links
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          ASSETS=$(gh release view latest --repo "$REPO" --json assets --jq '.assets[].name')
+          find_asset() {
+            echo "$ASSETS" | grep -E "$1" | head -n 1 || true
+          }
+
+          MAC_DMG=$(find_asset '_universal\.dmg$')
+          WIN_X64=$(find_asset '_x64-setup\.exe$')
+          WIN_ARM64=$(find_asset '_arm64-setup\.exe$')
+          LINUX_X64=$(find_asset '_amd64\.AppImage$')
+          LINUX_ARM64=$(find_asset '_aarch64\.AppImage$')
+
+          link_for() {
+            local file="$1"
+            if [ -n "$file" ]; then
+              echo "[Download \`$file\`](https://github.com/$REPO/releases/download/latest/$file)"
+            else
+              echo "_Not available for this build_"
+            fi
+          }
+
+          cat > release-notes.md <<EOF
+          Automated desktop build of **You Are Write** (v0.1.${{ github.run_number }}).
+
+          ### Downloads
+
+          | Platform | Installer |
+          | --- | --- |
+          | **macOS** (Apple Silicon & Intel) | $(link_for "$MAC_DMG") |
+          | **Windows** (x64) | $(link_for "$WIN_X64") |
+          | **Windows** (ARM64) | $(link_for "$WIN_ARM64") |
+          | **Linux** (x64) | $(link_for "$LINUX_X64") |
+          | **Linux** (ARM64) | $(link_for "$LINUX_ARM64") |
+
+          ---
+
+          *Note: The \`.sig\` files, \`.app.tar.gz\` archive, and \`latest.json\` in the **Assets** list below are used automatically by You Are Write's in-app updater and can be ignored.*
+          EOF
+
+          gh release edit latest --repo "$REPO" --notes-file release-notes.md
