@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
   findWordUsagesAcrossProject,
@@ -355,7 +355,9 @@ export function WordGroupEditor({
                           }`}
                         />
                       </button>
-                      <span>Match capitalization (e.g. Lamp → Camp)</span>
+                      <span>
+                        Match Usage Capitalization <em className="italic text-amber-900/80">(e.g. Lamp → Camp)</em>
+                      </span>
                     </label>
                   </div>
                 )}
@@ -393,39 +395,33 @@ export function WordGroupEditor({
                             return isReplacing ? (
                               <div
                                 key={idx}
-                                className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2.5 border-l-2 border-stone-200"
+                                className="flex flex-col sm:flex-row sm:items-center gap-2 pl-2.5 border-l-2 border-stone-200"
                               >
-                                <div className="min-w-0 px-2 py-1 rounded bg-rose-50/60 border border-rose-100 text-xs text-stone-700 font-serif">
-                                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wider text-rose-700/80 mb-0.5">
-                                    Before
-                                  </span>
-                                  <span className="break-words">
+                                <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-white border border-stone-200 text-xs text-stone-700 font-serif break-words">
+                                  {renderHighlightedSnippet(
+                                    s,
+                                    entry.term,
+                                    "bg-rose-200/80 text-rose-950"
+                                  )}
+                                </div>
+                                <ArrowRight
+                                  aria-hidden="true"
+                                  className="w-3.5 h-3.5 text-stone-400 shrink-0 hidden sm:block"
+                                />
+                                <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-white border border-stone-200 text-xs text-stone-700 font-serif flex items-start justify-between gap-2">
+                                  <span className="min-w-0 break-words">
                                     {renderHighlightedSnippet(
-                                      s,
-                                      entry.term,
-                                      "bg-rose-200/80 text-rose-950"
+                                      afterText,
+                                      previewTerm,
+                                      "bg-emerald-200/80 text-emerald-950"
                                     )}
                                   </span>
-                                </div>
-                                <div className="min-w-0 px-2 py-1 rounded bg-emerald-50/60 border border-emerald-100 text-xs text-stone-700 font-serif flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <span className="block text-[10px] font-sans font-semibold uppercase tracking-wider text-emerald-700/80 mb-0.5">
-                                      After
-                                    </span>
-                                    <span className="break-words">
-                                      {renderHighlightedSnippet(
-                                        afterText,
-                                        previewTerm,
-                                        "bg-emerald-200/80 text-emerald-950"
-                                      )}
-                                    </span>
-                                  </div>
                                   <button
                                     type="button"
                                     title="Jump to usage in section"
                                     aria-label="Jump to usage in section"
                                     onClick={() => onJumpToUsage(u.sectionId, entry.term, idx)}
-                                    className="p-1 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
+                                    className="p-0.5 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
                                   >
                                     <ArrowUpRight className="w-3.5 h-3.5" />
                                   </button>
