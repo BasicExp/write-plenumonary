@@ -217,11 +217,15 @@ export function WordGroupEditor({
       <div className="max-w-3xl mx-auto space-y-5">
         <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-stone-100/80 border border-stone-200/80 text-xs leading-relaxed text-stone-600">
           <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
-          <p>
-            Use word groups to keep related words together, like characters, places, or terms. You
-            can look them up, check where they appear, and update them everywhere at once. Matches
-            only look for exact whole words and ignore capitalization.
-          </p>
+          <div className="space-y-1.5">
+            <p>
+              Word Groups can be used to keep related ideas together like characters and places.
+              You check where they are used and update them everywhere at once.
+            </p>
+            <p>
+              Usage matches only look for exact whole words/phrases and ignore capitalization.
+            </p>
+          </div>
         </div>
 
         {statusMessage && (
