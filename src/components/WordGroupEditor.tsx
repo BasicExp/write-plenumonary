@@ -1,19 +1,50 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
   findWordUsagesAcrossProject,
   replaceWordAcrossProject,
+  replaceWordInText,
   type WordGroup,
   type WordGroupsFile,
   type WordUsageMatch,
 } from "../lib/project/wordGroups";
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function renderHighlightedSnippet(
+  snippet: string,
+  term: string,
+  highlightClassName: string
+): React.ReactNode {
+  const trimmed = term.trim();
+  if (!trimmed) return snippet;
+  const escaped = escapeRegExp(trimmed);
+  const prefix = /^\w/.test(trimmed) ? "\\b" : "";
+  const suffix = /\w$/.test(trimmed) ? "\\b" : "";
+  const regex = new RegExp(`(${prefix}${escaped}${suffix})`, "gi");
+  const parts = snippet.split(regex);
+  if (parts.length === 1) return snippet;
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <mark key={i} className={`${highlightClassName} rounded px-0.5 font-medium`}>
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
 
 interface WordGroupEditorProps {
   group: WordGroup;
   wordGroups: WordGroupsFile;
   projectIndex: ProjectIndex;
   service: ProjectService;
+  autoFocusAddWord?: boolean;
+  onAutoFocusConsumed?: () => void;
   onSaveWordGroups: (next: WordGroupsFile) => Promise<void>;
   onFlushPendingSave: () => Promise<void>;
   onAfterBulkReplace: (sectionsUpdated: number, totalReplacements: number) => Promise<void>;
@@ -25,11 +56,14 @@ export function WordGroupEditor({
   wordGroups,
   projectIndex,
   service,
+  autoFocusAddWord = false,
+  onAutoFocusConsumed,
   onSaveWordGroups,
   onFlushPendingSave,
   onAfterBulkReplace,
   onJumpToUsage,
 }: WordGroupEditorProps) {
+  const addWordInputRef = useRef<HTMLInputElement>(null);
   const [newWordTerm, setNewWordTerm] = useState("");
 
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
@@ -50,6 +84,13 @@ export function WordGroupEditor({
     setReplacementValue("");
     setStatusMessage(null);
   }, [group.id]);
+
+  useEffect(() => {
+    if (autoFocusAddWord) {
+      addWordInputRef.current?.focus();
+      onAutoFocusConsumed?.();
+    }
+  }, [autoFocusAddWord, group.id, onAutoFocusConsumed]);
 
   const updateGroups = async (nextGroups: WordGroup[]) => {
     await onSaveWordGroups({
@@ -98,14 +139,8 @@ export function WordGroupEditor({
     }
   };
 
-  const handleToggleUsages = async (term: string) => {
-    if (activeTerm === term) {
-      setActiveTerm(null);
-      setUsages([]);
-      return;
-    }
+  const loadUsages = async (term: string) => {
     setActiveTerm(term);
-    setReplacingTerm(null);
     setSearching(true);
     setStatusMessage(null);
     try {
@@ -115,6 +150,26 @@ export function WordGroupEditor({
     } finally {
       setSearching(false);
     }
+  };
+
+  const handleToggleUsages = async (term: string) => {
+    if (activeTerm === term) {
+      setActiveTerm(null);
+      setUsages([]);
+      return;
+    }
+    setReplacingTerm(null);
+    await loadUsages(term);
+  };
+
+  const handleToggleReplace = async (term: string) => {
+    if (replacingTerm === term) {
+      setReplacingTerm(null);
+      return;
+    }
+    setReplacingTerm(term);
+    setReplacementValue(term);
+    await loadUsages(term);
   };
 
   const handleConfirmReplace = async (oldTerm: string) => {
@@ -168,6 +223,7 @@ export function WordGroupEditor({
 
         <form onSubmit={(e) => void handleAddWord(e)} className="flex gap-2">
           <input
+            ref={addWordInputRef}
             type="text"
             value={newWordTerm}
             onChange={(e) => setNewWordTerm(e.target.value)}
@@ -232,11 +288,12 @@ export function WordGroupEditor({
                     <button
                       type="button"
                       title="Replace all usages across project"
-                      onClick={() => {
-                        setReplacingTerm(isReplacing ? null : entry.term);
-                        setReplacementValue(entry.term);
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-stone-600 hover:bg-stone-100"
+                      onClick={() => void handleToggleReplace(entry.term)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors ${
+                        isReplacing
+                          ? "bg-amber-100 text-amber-900"
+                          : "text-stone-600 hover:bg-stone-100"
+                      }`}
                     >
                       <Replace className="w-3.5 h-3.5" />
                       <span>Replace</span>
@@ -328,25 +385,76 @@ export function WordGroupEditor({
                               </span>
                             </button>
                           </div>
-                          {u.snippets.map((s, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center justify-between gap-2 pl-2.5 border-l-2 border-stone-200"
-                            >
-                              <span className="text-xs text-stone-600 font-serif truncate">
-                                {s}
-                              </span>
-                              <button
-                                type="button"
-                                title="Jump to usage in section"
-                                aria-label="Jump to usage in section"
-                                onClick={() => onJumpToUsage(u.sectionId, entry.term, idx)}
-                                className="p-1 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
+                          {u.snippets.map((s, idx) => {
+                            const previewTerm = replacementValue.trim() || entry.term;
+                            const { text: afterText } = isReplacing
+                              ? replaceWordInText(s, entry.term, previewTerm, preserveCase)
+                              : { text: s };
+                            return isReplacing ? (
+                              <div
+                                key={idx}
+                                className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2.5 border-l-2 border-stone-200"
                               >
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
+                                <div className="min-w-0 px-2 py-1 rounded bg-rose-50/60 border border-rose-100 text-xs text-stone-700 font-serif">
+                                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wider text-rose-700/80 mb-0.5">
+                                    Before
+                                  </span>
+                                  <span className="break-words">
+                                    {renderHighlightedSnippet(
+                                      s,
+                                      entry.term,
+                                      "bg-rose-200/80 text-rose-950"
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="min-w-0 px-2 py-1 rounded bg-emerald-50/60 border border-emerald-100 text-xs text-stone-700 font-serif flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <span className="block text-[10px] font-sans font-semibold uppercase tracking-wider text-emerald-700/80 mb-0.5">
+                                      After
+                                    </span>
+                                    <span className="break-words">
+                                      {renderHighlightedSnippet(
+                                        afterText,
+                                        previewTerm,
+                                        "bg-emerald-200/80 text-emerald-950"
+                                      )}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    title="Jump to usage in section"
+                                    aria-label="Jump to usage in section"
+                                    onClick={() => onJumpToUsage(u.sectionId, entry.term, idx)}
+                                    className="p-1 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
+                                  >
+                                    <ArrowUpRight className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                key={idx}
+                                className="flex items-center justify-between gap-2 pl-2.5 border-l-2 border-stone-200"
+                              >
+                                <span className="text-xs text-stone-600 font-serif truncate">
+                                  {renderHighlightedSnippet(
+                                    s,
+                                    entry.term,
+                                    "bg-amber-200/70 text-stone-900"
+                                  )}
+                                </span>
+                                <button
+                                  type="button"
+                                  title="Jump to usage in section"
+                                  aria-label="Jump to usage in section"
+                                  onClick={() => onJumpToUsage(u.sectionId, entry.term, idx)}
+                                  className="p-1 rounded text-stone-400 hover:text-amber-800 hover:bg-amber-100/70 shrink-0 transition-colors"
+                                >
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       ))
                     )}
