@@ -109,14 +109,18 @@ export async function saveWordGroups(adapter: StorageAdapter, data: WordGroupsFi
   await adapter.writeFile(WORD_GROUPS_FILE, serializeWordGroups(data));
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escapeRegExpWithSmartQuotes(value: string): string {
+  return value
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/['’]/g, "['’]")
+    .replace(/["“”]/g, '["“”]');
 }
 
-function buildWholeWordRegex(term: string): RegExp {
-  const escaped = escapeRegExp(term.trim());
-  const startsWithWord = /^\w/.test(term.trim());
-  const endsWithWord = /\w$/.test(term.trim());
+export function buildWholeWordRegex(term: string): RegExp {
+  const trimmed = term.trim();
+  const escaped = escapeRegExpWithSmartQuotes(trimmed);
+  const startsWithWord = /^\w/.test(trimmed);
+  const endsWithWord = /\w$/.test(trimmed);
   const prefix = startsWithWord ? "\\b" : "";
   const suffix = endsWithWord ? "\\b" : "";
   return new RegExp(`${prefix}${escaped}${suffix}`, "gi");

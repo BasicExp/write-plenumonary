@@ -5,6 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
 import { Markdown } from "tiptap-markdown";
 import { ensureGoogleFontLoaded } from "../project/googleFonts";
+import { buildWholeWordRegex } from "../project/wordGroups";
 import {
   DEFAULT_EDITOR_TOOLBAR,
   DEFAULT_TYPOGRAPHY,
@@ -226,11 +227,7 @@ export function TiptapEditor({
 
   useEffect(() => {
     if (!editor || !focusMatch || !focusMatch.term.trim()) return;
-    const trimmed = focusMatch.term.trim();
-    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const prefix = /^\w/.test(trimmed) ? "\\b" : "";
-    const suffix = /\w$/.test(trimmed) ? "\\b" : "";
-    const regex = new RegExp(`${prefix}${escaped}${suffix}`, "gi");
+    const regex = buildWholeWordRegex(focusMatch.term);
 
     let seen = 0;
     let foundFrom: number | null = null;

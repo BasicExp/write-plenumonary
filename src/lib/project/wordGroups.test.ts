@@ -41,6 +41,17 @@ describe("wordGroups", () => {
     expect(countWordUsagesInText(text, "arm")).toBe(2);
   });
 
+  it("treats straight and curly apostrophes and quotes as equivalent", () => {
+    const text = "Dustin’s coat hung beside Dustin's lantern in the “harbor” inn.";
+    expect(countWordUsagesInText(text, "Dustin's")).toBe(2);
+    expect(countWordUsagesInText(text, "Dustin’s")).toBe(2);
+    expect(countWordUsagesInText(text, '"harbor"')).toBe(1);
+
+    const { text: replaced, replacements } = replaceWordInText(text, "Dustin's", "Clara's");
+    expect(replacements).toBe(2);
+    expect(replaced).toBe("Clara's coat hung beside Clara's lantern in the “harbor” inn.");
+  });
+
   it("preserves capitalization when replacing words", () => {
     const { text, replacements } = replaceWordInText(
       "Elena met elena while ELENA watched.",

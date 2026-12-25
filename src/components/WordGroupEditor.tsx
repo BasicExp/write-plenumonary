@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, Copy, Info, Plus, Replace, Search, Trash2 } from "lucide-react";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
+  buildWholeWordRegex,
   findWordUsagesAcrossProject,
   replaceWordAcrossProject,
   replaceWordInText,
@@ -10,10 +11,6 @@ import {
   type WordUsageMatch,
 } from "../lib/project/wordGroups";
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function renderHighlightedSnippet(
   snippet: string,
   term: string,
@@ -21,10 +18,7 @@ function renderHighlightedSnippet(
 ): React.ReactNode {
   const trimmed = term.trim();
   if (!trimmed) return snippet;
-  const escaped = escapeRegExp(trimmed);
-  const prefix = /^\w/.test(trimmed) ? "\\b" : "";
-  const suffix = /\w$/.test(trimmed) ? "\\b" : "";
-  const regex = new RegExp(`(${prefix}${escaped}${suffix})`, "gi");
+  const regex = new RegExp(`(${buildWholeWordRegex(trimmed).source})`, "gi");
   const parts = snippet.split(regex);
   if (parts.length === 1) return snippet;
   return parts.map((part, i) =>
