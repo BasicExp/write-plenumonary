@@ -938,6 +938,35 @@ export function App() {
                   }
                 })();
               }}
+              onSearchSectionContent={async (query) => {
+                const q = query.trim().toLowerCase();
+                if (!q) return {};
+                const matches: Record<string, string> = {};
+                for (const folder of projectIndex.folders) {
+                  for (const sec of folder.sections) {
+                    try {
+                      const body =
+                        sec.id === activeSectionId
+                          ? editorBody
+                          : (await service.readSectionDraft(sec.id)).document.body;
+                      const idx = body.toLowerCase().indexOf(q);
+                      if (idx !== -1) {
+                        const start = Math.max(0, idx - 22);
+                        const end = Math.min(body.length, idx + q.length + 28);
+                        const snippet = body.slice(start, end).replace(/\s+/g, " ").trim();
+                        matches[sec.id] = `${start > 0 ? "…" : ""}${snippet}${end < body.length ? "…" : ""}`;
+                      }
+                    } catch {
+                      // Skip unreadable section
+                    }
+                  }
+                }
+                return matches;
+              }}
+              onSelectContentMatch={(sectionId, query) => {
+                setFocusMatch({ term: query, occurrenceIndex: 0, nonce: Date.now() });
+                void openSection(service, sectionId);
+              }}
             />
           </aside>
         )}

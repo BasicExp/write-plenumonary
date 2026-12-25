@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Folder,
   FolderPlus,
@@ -36,6 +36,8 @@ interface SidebarProps {
   onSelectWordGroup: (groupId: string) => void;
   onCreateWordGroup: (name: string) => void;
   onDeleteWordGroup: (group: WordGroup) => void;
+  onSearchSectionContent?: (query: string) => Promise<Record<string, string>>;
+  onSelectContentMatch?: (sectionId: string, query: string) => void;
 }
 
 export function Sidebar({
@@ -53,8 +55,12 @@ export function Sidebar({
   onSelectWordGroup,
   onCreateWordGroup,
   onDeleteWordGroup,
+  onSearchSectionContent,
+  onSelectContentMatch,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [foldersCollapsed, setFoldersCollapsed] = useState(false);
+  const [wordGroupsCollapsed, setWordGroupsCollapsed] = useState(false);
   const [addingFolder, setAddingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [addingSectionIn, setAddingSectionIn] = useState<string | null>(null);
@@ -63,8 +69,30 @@ export function Sidebar({
   const [renameFolderValue, setRenameFolderValue] = useState("");
   const [addingWordGroup, setAddingWordGroup] = useState(false);
   const [newWordGroupName, setNewWordGroupName] = useState("");
-  const [activeTab, setActiveTab] = useState<"folders" | "groups">("folders");
   const [searchQuery, setSearchQuery] = useState("");
+  const [contentMatches, setContentMatches] = useState<Record<string, string>>({});
+  const onSearchSectionContentRef = useRef(onSearchSectionContent);
+  onSearchSectionContentRef.current = onSearchSectionContent;
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed || !onSearchSectionContentRef.current) {
+      setContentMatches({});
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void onSearchSectionContentRef.current?.(trimmed).then((matches) => {
+        if (!cancelled) {
+          setContentMatches(matches);
+        }
+      });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   const toggleFolder = (name: string) => {
     setCollapsed((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -114,9 +142,14 @@ export function Sidebar({
           .filter(
             (section) =>
               section.title.toLowerCase().includes(query) ||
-              folder.name.toLowerCase().includes(query)
+              folder.name.toLowerCase().includes(query) ||
+              Boolean(contentMatches[section.id])
           )
-          .map((section) => ({ folderName: folder.name, section }))
+          .map((section) => ({
+            folderName: folder.name,
+            section,
+            snippet: contentMatches[section.id],
+          }))
       )
     : [];
 
@@ -146,7 +179,7 @@ export function Sidebar({
             onKeyDown={(e) => {
               if (e.key === "Escape") setSearchQuery("");
             }}
-            placeholder="Search folders & groups…"
+            placeholder="Search folders, content & groups…"
             className="w-full pl-7 pr-7 py-1.5 text-xs bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none placeholder:text-stone-400"
           />
           {isSearching && (
@@ -170,7 +203,7 @@ export function Sidebar({
             </div>
           )}
 
-          {sectionResults.map(({ folderName, section }) => {
+          {sectionResults.map(({ folderName, section, snippet }) => {
             const isActive = !activeWordGroupId && section.id === activeSectionId;
             const sectionStatus = normalizeSectionStatus(section.status);
             const statusStyle = STATUS_CHIP_STYLES[sectionStatus];
@@ -181,8 +214,11 @@ export function Sidebar({
                 key={section.id}
                 type="button"
                 onClick={() => {
-                  onSelectSection(section.id);
-                  setActiveTab("folders");
+                  if (snippet && onSelectContentMatch) {
+                    onSelectContentMatch(section.id, searchQuery.trim());
+                  } else {
+                    onSelectSection(section.id);
+                  }
                   setSearchQuery("");
                 }}
                 className={`w-full text-left flex items-center gap-1.5 px-2 py-1.5 rounded-md transition-colors ${
@@ -207,7 +243,7 @@ export function Sidebar({
                     {section.title.trim() ? section.title : "No Heading"}
                   </div>
                   <div className="text-[11px] font-normal text-stone-400 truncate">
-                    {folderName}
+                    {snippet ? snippet : folderName}
                   </div>
                 </div>
               </button>
@@ -227,7 +263,6 @@ export function Sidebar({
                 type="button"
                 onClick={() => {
                   onSelectWordGroup(group.id);
-                  setActiveTab("groups");
                   setSearchQuery("");
                 }}
                 className={`w-full text-left flex items-center gap-1.5 px-2 py-1.5 rounded-md transition-colors ${
@@ -250,73 +285,59 @@ export function Sidebar({
           })}
         </div>
       ) : (
-        <>
-          {/* Segmented tabs */}
-          <div className="px-2.5 pb-1.5 shrink-0">
-            <div className="grid grid-cols-2 p-0.5 rounded-md bg-stone-200/70 border border-stone-200">
+        <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-2">
+          <div>
+            <div
+              onClick={() => setFoldersCollapsed((v) => !v)}
+              className="flex items-center justify-between px-1 py-1.5 rounded cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-stone-500 hover:bg-stone-200/50 select-none"
+            >
+              <span className="flex items-center gap-1">
+                {foldersCollapsed ? (
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                )}
+                <span>Folders</span>
+              </span>
               <button
                 type="button"
-                onClick={() => setActiveTab("folders")}
-                className={`py-1 rounded text-xs transition-colors ${
-                  activeTab === "folders"
-                    ? "bg-white text-stone-900 font-semibold shadow-sm"
-                    : "text-stone-500 hover:text-stone-800"
-                }`}
+                title="New folder"
+                aria-label="New folder"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFoldersCollapsed(false);
+                  setAddingFolder(true);
+                }}
+                className="p-0.5 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
               >
-                Folders
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("groups")}
-                className={`py-1 rounded text-xs transition-colors ${
-                  activeTab === "groups"
-                    ? "bg-white text-stone-900 font-semibold shadow-sm"
-                    : "text-stone-500 hover:text-stone-800"
-                }`}
-              >
-                Word Groups
+                <FolderPlus className="w-4 h-4" />
               </button>
             </div>
-          </div>
 
-          {activeTab === "folders" ? (
-            <>
-              <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500 shrink-0">
-                <span>Folders</span>
-                <button
-                  type="button"
-                  title="New folder"
-                  aria-label="New folder"
-                  onClick={() => setAddingFolder(true)}
-                  className="p-1 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
-                >
-                  <FolderPlus className="w-4 h-4" />
-                </button>
-              </div>
+            {!foldersCollapsed && (
+              <div className="mt-1 space-y-2">
+                {addingFolder && (
+                  <div className="px-1">
+                    <input
+                      autoFocus
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") submitNewFolder();
+                        if (e.key === "Escape") {
+                          setAddingFolder(false);
+                          setNewFolderName("");
+                        }
+                      }}
+                      onBlur={submitNewFolder}
+                      placeholder="Folder name…"
+                      className="w-full px-2 py-1 text-sm bg-white border border-amber-400 rounded outline-none"
+                    />
+                  </div>
+                )}
 
-              {addingFolder && (
-                <div className="px-3 pb-2 shrink-0">
-                  <input
-                    autoFocus
-                    value={newFolderName}
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") submitNewFolder();
-                      if (e.key === "Escape") {
-                        setAddingFolder(false);
-                        setNewFolderName("");
-                      }
-                    }}
-                    onBlur={submitNewFolder}
-                    placeholder="Folder name…"
-                    className="w-full px-2 py-1 text-sm bg-white border border-amber-400 rounded outline-none"
-                  />
-                </div>
-              )}
-
-              <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-2">
                 {folders.length === 0 && !addingFolder && (
-                  <div className="px-3 py-6 text-center text-xs text-stone-400">
+                  <div className="px-3 py-4 text-center text-xs text-stone-400">
                     No folders yet. Click <strong>+ Folder</strong> to add one.
                   </div>
                 )}
@@ -525,45 +546,61 @@ export function Sidebar({
           );
         })}
               </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500 shrink-0">
+            )}
+          </div>
+
+          <div className="pt-2 border-t border-stone-200/80">
+            <div
+              onClick={() => setWordGroupsCollapsed((v) => !v)}
+              className="flex items-center justify-between px-1 py-1.5 rounded cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-stone-500 hover:bg-stone-200/50 select-none"
+            >
+              <span className="flex items-center gap-1">
+                {wordGroupsCollapsed ? (
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                )}
                 <span>Word Groups</span>
-                <button
-                  type="button"
-                  title="New word group"
-                  aria-label="New word group"
-                  onClick={() => setAddingWordGroup(true)}
-                  className="p-1 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              </span>
+              <button
+                type="button"
+                title="New word group"
+                aria-label="New word group"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setWordGroupsCollapsed(false);
+                  setAddingWordGroup(true);
+                }}
+                className="p-0.5 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-              {addingWordGroup && (
-                <div className="px-3 pb-2 shrink-0">
-                  <input
-                    autoFocus
-                    value={newWordGroupName}
-                    onChange={(e) => setNewWordGroupName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") submitNewWordGroup();
-                      if (e.key === "Escape") {
-                        setAddingWordGroup(false);
-                        setNewWordGroupName("");
-                      }
-                    }}
-                    onBlur={submitNewWordGroup}
-                    placeholder="Word group name…"
-                    className="w-full px-2 py-1 text-sm bg-white border border-amber-400 rounded outline-none"
-                  />
-                </div>
-              )}
+            {!wordGroupsCollapsed && (
+              <div className="mt-1 space-y-0.5">
+                {addingWordGroup && (
+                  <div className="px-1 pb-1.5">
+                    <input
+                      autoFocus
+                      value={newWordGroupName}
+                      onChange={(e) => setNewWordGroupName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") submitNewWordGroup();
+                        if (e.key === "Escape") {
+                          setAddingWordGroup(false);
+                          setNewWordGroupName("");
+                        }
+                      }}
+                      onBlur={submitNewWordGroup}
+                      placeholder="Word group name…"
+                      className="w-full px-2 py-1 text-sm bg-white border border-amber-400 rounded outline-none"
+                    />
+                  </div>
+                )}
 
-              <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-0.5">
                 {wordGroups.length === 0 && !addingWordGroup && (
-                  <div className="px-3 py-6 text-center text-xs text-stone-400">
+                  <div className="px-3 py-3 text-center text-xs text-stone-400">
                     No word groups yet. Click <strong>+</strong> to add one.
                   </div>
                 )}
@@ -611,9 +648,9 @@ export function Sidebar({
                   );
                 })}
               </div>
-            </>
-          )}
-        </>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="shrink-0 px-3 py-2.5 border-t border-stone-200/80 text-[11px] leading-snug text-stone-400">
