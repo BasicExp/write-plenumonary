@@ -139,7 +139,13 @@ function renderInlineMarkdown(line: string): string {
 }
 
 export function markdownBodyToHtml(markdown: string): string {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const normalized = markdown
+    .replace(/\r\n/g, "\n")
+    .replace(
+      /<div\b[^>]*(?:data-page-break|class="[^"]*page-break[^"]*")[^>]*>\s*<\/div>/gi,
+      '\n\n<div data-page-break="" class="page-break"></div>\n\n'
+    );
+  const lines = normalized.split("\n");
   const out: string[] = [];
   let inUl = false;
   let inOl = false;
@@ -179,6 +185,14 @@ export function markdownBodyToHtml(markdown: string): string {
       flushParagraph();
       closeLists();
       closeQuote();
+      continue;
+    }
+
+    if (/^<div\b[^>]*(?:data-page-break|class="[^"]*page-break[^"]*")[^>]*>\s*<\/div>$/i.test(trimmed)) {
+      flushParagraph();
+      closeLists();
+      closeQuote();
+      out.push('<div class="manual-page-break" aria-label="Page Break"></div>');
       continue;
     }
 
@@ -471,6 +485,29 @@ ${googleLinks}
       width: 40%;
     }
 
+    .manual-page-break {
+      position: relative;
+      border-top: 2px dashed #d6d3d1;
+      margin: 2.5rem 0;
+      height: 0;
+    }
+
+    .manual-page-break::after {
+      content: "Page Break";
+      position: absolute;
+      top: -0.75em;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ffffff;
+      padding: 0 0.75rem;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #a8a29e;
+    }
+
     @media print {
       @page {
         margin: 0.9in 0.85in;
@@ -493,6 +530,17 @@ ${googleLinks}
       .page-break {
         page-break-before: always;
         break-before: page;
+      }
+
+      .manual-page-break {
+        border: none;
+        margin: 0;
+        page-break-before: always;
+        break-before: page;
+      }
+
+      .manual-page-break::after {
+        display: none;
       }
     }
   </style>

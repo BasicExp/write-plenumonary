@@ -11,10 +11,12 @@ import { ConflictBanner } from "./components/ConflictBanner";
 import { DemoBanner } from "./components/DemoBanner";
 import { ExportModal } from "./components/ExportModal";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { WordGroupEditor } from "./components/WordGroupEditor";
+import { WordGroupInspector } from "./components/WordGroupInspector";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type SectionContentMatch } from "./components/Sidebar";
 import { StatusBar, type SaveStatus } from "./components/StatusBar";
 import { formatDraftDisplayLabel } from "./lib/project/autoDrafting";
 import {
@@ -40,6 +42,14 @@ import {
   type ProjectManifest,
 } from "./lib/project/projectSchema";
 import { ProjectService, type LoadedDraft, type ProjectIndex } from "./lib/project/projectService";
+import {
+  createEmptyWordGroupsFile,
+  createWordGroupId,
+  loadWordGroups,
+  saveWordGroups,
+  type WordGroup,
+  type WordGroupsFile,
+} from "./lib/project/wordGroups";
 import { countWords } from "./lib/project/wordCount";
 import { isTauriRuntime, LocalFilesystemAdapter } from "./lib/storage/localAdapter";
 import { MemoryStorageAdapter } from "./lib/storage/memoryAdapter";
@@ -75,6 +85,14 @@ export function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [activeWordGroupId, setActiveWordGroupId] = useState<string | null>(null);
+  const [wordGroups, setWordGroups] = useState<WordGroupsFile>(() => createEmptyWordGroupsFile());
+  const [focusMatch, setFocusMatch] = useState<{
+    term: string;
+    occurrenceIndex: number;
+    nonce: number;
+    matchSubstring?: boolean;
+  } | null>(null);
   const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
@@ -171,6 +189,7 @@ export function App() {
       await flushPendingSave();
       const loaded = await svc.readSectionDraft(sectionId, specificDraft);
       isDirtyRef.current = false;
+      setActiveWordGroupId(null);
       setActiveSectionId(sectionId);
       setLoadedDraft(loaded);
       setFrontmatter(loaded.document.frontmatter);
@@ -205,6 +224,8 @@ export function App() {
         }
       }
       setProjectIndex(idx);
+      setWordGroups(await loadWordGroups(svc.adapter));
+      setActiveWordGroupId(null);
 
       if (isDesktop) {
         setRecentProjects(saveRecentProject({ id: path, name: idx.manifest.title, path }));
@@ -868,102 +889,238 @@ export function App() {
             <Sidebar
               folders={projectIndex.folders}
               activeSectionId={activeSectionId}
-              onSelectSection={(id) => void openSection(service, id)}
+              wordGroups={wordGroups.groups}
+              activeWordGroupId={activeWordGroupId}
+              onSelectSection={(id) => {
+                setFocusMatch(null);
+                void openSection(service, id);
+              }}
               onCreateFolder={(name) => void handleCreateFolder(name)}
               onRenameFolder={(o, n) => void handleRenameFolder(o, n)}
               onDeleteFolder={(name) => void handleDeleteFolder(name)}
               onCreateSection={(f, t) => void handleCreateSection(f, t)}
               onDeleteSection={(f, s) => void handleDeleteSection(f, s)}
               onMoveSection={(f, s, d) => void handleMoveSection(f, s, d)}
+              onSelectWordGroup={(id) => {
+                void flushPendingSave();
+                setActiveWordGroupId(id);
+              }}
+              onCreateWordGroup={(name) => {
+                void (async () => {
+                  const created: WordGroup = {
+                    id: createWordGroupId(name),
+                    name,
+                    words: [],
+                  };
+                  const next = {
+                    ...wordGroups,
+                    groups: [...wordGroups.groups, created],
+                  };
+                  await saveWordGroups(service.adapter, next);
+                  setWordGroups(next);
+                  await flushPendingSave();
+                  setActiveWordGroupId(created.id);
+                })();
+              }}
+              onDeleteWordGroup={(group) => {
+                void (async () => {
+                  if (
+                    !window.confirm(
+                      `Delete word group "${group.name}"? This does not edit your prose.`
+                    )
+                  ) {
+                    return;
+                  }
+                  const next = {
+                    ...wordGroups,
+                    groups: wordGroups.groups.filter((g) => g.id !== group.id),
+                  };
+                  await saveWordGroups(service.adapter, next);
+                  setWordGroups(next);
+                  if (activeWordGroupId === group.id) {
+                    setActiveWordGroupId(null);
+                  }
+                })();
+              }}
+              onSearchSectionContent={async (query) => {
+                const q = query.trim();
+                if (!q) return {};
+                const regex = new RegExp(
+                  q
+                    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                    .replace(/['’]/g, "['’]")
+                    .replace(/["“”]/g, '["“”]'),
+                  "gi"
+                );
+                const results: Record<string, SectionContentMatch[]> = {};
+                for (const folder of projectIndex.folders) {
+                  for (const sec of folder.sections) {
+                    try {
+                      const body =
+                        sec.id === activeSectionId
+                          ? editorBody
+                          : (await service.readSectionDraft(sec.id)).document.body;
+                      const found: SectionContentMatch[] = [];
+                      let match: RegExpExecArray | null;
+                      let occurrenceIndex = 0;
+                      regex.lastIndex = 0;
+                      while ((match = regex.exec(body)) !== null) {
+                        const start = Math.max(0, match.index - 22);
+                        const end = Math.min(body.length, match.index + match[0].length + 28);
+                        const snippet = body.slice(start, end).replace(/\s+/g, " ").trim();
+                        found.push({
+                          occurrenceIndex,
+                          snippet: `${start > 0 ? "…" : ""}${snippet}${end < body.length ? "…" : ""}`,
+                        });
+                        occurrenceIndex += 1;
+                      }
+                      if (found.length > 0) {
+                        results[sec.id] = found;
+                      }
+                    } catch {
+                      // Skip unreadable section
+                    }
+                  }
+                }
+                return results;
+              }}
+              onSelectContentMatch={(sectionId, query, occurrenceIndex) => {
+                setFocusMatch({
+                  term: query,
+                  occurrenceIndex,
+                  nonce: Date.now(),
+                  matchSubstring: true,
+                });
+                void openSection(service, sectionId);
+              }}
             />
           </aside>
         )}
 
         <main className="flex-1 flex flex-col min-w-0 bg-stone-50">
-          {saveStatus === "conflict" && activeSectionId && loadedDraft && (
-            <ConflictBanner
-              onReload={() => void openSection(service, activeSectionId, loadedDraft.draftFile)}
-              onKeepMine={() => void flushPendingSave()}
-              onSaveAsNewDraft={() => void handleCreateManualDraft()}
-            />
-          )}
-
-          {isViewingHistorical && loadedDraft && activeSectionId && (
-            <div className="bg-stone-200/80 border-b border-stone-300 px-4 py-2 flex items-center justify-between text-xs text-stone-800">
-              <span>
-                Viewing historical draft{" "}
-                <strong>{formatDraftDisplayLabel(loadedDraft.draftFile)}</strong> (read-only)
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleRestoreDraft(loadedDraft.draftFile)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-stone-900 text-white hover:bg-stone-800 font-medium"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Restore as New Draft</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void openSection(service, activeSectionId)}
-                  className="px-2.5 py-1 rounded bg-white border border-stone-300 hover:bg-stone-100 font-medium"
-                >
-                  Return to Latest
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!isViewingHistorical && isFinished && activeSectionId && (
-            <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 flex items-center justify-between text-xs text-emerald-950">
-              <div className="flex items-center gap-2">
-                <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                <span>
-                  This section is marked <strong>Finished</strong> and locked to prevent accidental
-                  edits.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleUpdateFrontmatter({ status: "revision" })}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100 font-medium"
-              >
-                <Unlock className="w-3 h-3" />
-                <span>Unlock for Revisions</span>
-              </button>
-            </div>
-          )}
-
-          {activeSectionId && loadedDraft ? (
-            <TiptapEditor
-              documentKey={`${activeSectionId}:${loadedDraft.draftFile}:${reloadNonce}`}
-              markdown={editorBody}
-              heading={typeof frontmatter.title === "string" ? frontmatter.title : ""}
-              subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
-              tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
-              typography={projectIndex.manifest.typography}
-              toolbar={projectIndex.manifest.toolbar}
-              fontFamilyOverride={
-                typeof frontmatter.fontFamily === "string" ? frontmatter.fontFamily : undefined
-              }
-              fontSizeOverride={
-                typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
-              }
-              readOnly={isEditorLocked}
-              onChange={handleEditorChange}
-              onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
-              onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
-              onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
-              onOpenSettings={() => setShowSettings(true)}
+          {activeWordGroupId &&
+          wordGroups.groups.some((g) => g.id === activeWordGroupId) ? (
+            <WordGroupEditor
+              group={wordGroups.groups.find((g) => g.id === activeWordGroupId)!}
+              wordGroups={wordGroups}
+              projectIndex={projectIndex}
+              service={service}
+              onSaveWordGroups={async (next) => {
+                await saveWordGroups(service.adapter, next);
+                setWordGroups(next);
+              }}
+              onFlushPendingSave={flushPendingSave}
+              onAfterBulkReplace={async () => {
+                await refreshIndex(service, projectIndex.manifest.title);
+                if (activeSectionId) {
+                  const reloaded = await service.readSectionDraft(activeSectionId);
+                  setLoadedDraft(reloaded);
+                  setFrontmatter(reloaded.document.frontmatter);
+                  setEditorBody(reloaded.document.body);
+                  setReloadNonce((n) => n + 1);
+                }
+              }}
+              onJumpToUsage={(sectionId, term, occurrenceIndex) => {
+                setFocusMatch({ term, occurrenceIndex, nonce: Date.now() });
+                void openSection(service, sectionId);
+              }}
             />
           ) : (
-            <div className="flex-1 flex items-center justify-center text-sm text-stone-400">
-              Select or create a section to start writing.
-            </div>
+            <>
+              {saveStatus === "conflict" && activeSectionId && loadedDraft && (
+                <ConflictBanner
+                  onReload={() => void openSection(service, activeSectionId, loadedDraft.draftFile)}
+                  onKeepMine={() => void flushPendingSave()}
+                  onSaveAsNewDraft={() => void handleCreateManualDraft()}
+                />
+              )}
+
+              {isViewingHistorical && loadedDraft && activeSectionId && (
+                <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between text-xs text-amber-950">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>
+                      Viewing historical draft{" "}
+                      <strong>{formatDraftDisplayLabel(loadedDraft.draftFile)}</strong> (read-only)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleRestoreDraft(loadedDraft.draftFile)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-medium"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Restore as New Draft</span>
+                  </button>
+                </div>
+              )}
+
+              {!isViewingHistorical && isFinished && activeSectionId && (
+                <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 flex items-center justify-between text-xs text-emerald-950">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>
+                      This section is marked <strong>Finished</strong> and locked to prevent accidental
+                      edits.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateFrontmatter({ status: "revision" })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100 font-medium"
+                  >
+                    <Unlock className="w-3 h-3" />
+                    <span>Unlock for Revisions</span>
+                  </button>
+                </div>
+              )}
+
+              {activeSectionId && loadedDraft ? (
+                <TiptapEditor
+                  documentKey={`${activeSectionId}:${loadedDraft.draftFile}:${reloadNonce}`}
+                  markdown={editorBody}
+                  heading={typeof frontmatter.title === "string" ? frontmatter.title : ""}
+                  subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
+                  tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
+                  typography={projectIndex.manifest.typography}
+                  toolbar={projectIndex.manifest.toolbar}
+                  fontFamilyOverride={
+                    typeof frontmatter.fontFamily === "string" ? frontmatter.fontFamily : undefined
+                  }
+                  fontSizeOverride={
+                    typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
+                  }
+                  readOnly={isEditorLocked}
+                  focusMatch={focusMatch}
+                  onChange={handleEditorChange}
+                  onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
+                  onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
+                  onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
+                  onOpenSettings={() => setShowSettings(true)}
+                />
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-sm text-stone-400">
+                  Select or create a section to start writing.
+                </div>
+              )}
+            </>
           )}
         </main>
 
-        {showInspector && activeSectionId && loadedDraft && (
+        {showInspector &&
+          activeWordGroupId &&
+          wordGroups.groups.some((g) => g.id === activeWordGroupId) && (
+            <WordGroupInspector
+              group={wordGroups.groups.find((g) => g.id === activeWordGroupId)!}
+              wordGroups={wordGroups}
+              onSaveWordGroups={async (next) => {
+                await saveWordGroups(service.adapter, next);
+                setWordGroups(next);
+              }}
+            />
+          )}
+
+        {showInspector && !activeWordGroupId && activeSectionId && loadedDraft && (
           <Inspector
             frontmatter={frontmatter}
             allDrafts={loadedDraft.allDrafts}
@@ -973,7 +1130,6 @@ export function App() {
             onUpdateFrontmatter={handleUpdateFrontmatter}
             onSelectDraft={(df) => void openSection(service, activeSectionId, df)}
             onCreateManualDraft={() => void handleCreateManualDraft()}
-            onRestoreDraft={(df) => void handleRestoreDraft(df)}
           />
         )}
       </div>

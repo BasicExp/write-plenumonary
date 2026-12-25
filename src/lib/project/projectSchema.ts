@@ -23,11 +23,16 @@ export interface TypographySettings {
   body: FontStyleSetting;
 }
 
+const PALATINO_STACK =
+  FONT_PRESETS.find((f) => f.id === "palatino")?.stack ?? FONT_PRESETS[0].stack;
+const LORA_STACK =
+  FONT_PRESETS.find((f) => f.id === "lora")?.stack ?? FONT_PRESETS[0].stack;
+
 export const DEFAULT_TYPOGRAPHY: TypographySettings = {
-  h1: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 30 },
-  h2: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 23 },
-  h3: { fontFamily: FONT_PRESETS[3].stack, fontSizePx: 19 },
-  body: { fontFamily: FONT_PRESETS[0].stack, fontSizePx: 18 },
+  h1: { fontFamily: LORA_STACK, fontSizePx: 30 },
+  h2: { fontFamily: LORA_STACK, fontSizePx: 23 },
+  h3: { fontFamily: LORA_STACK, fontSizePx: 19 },
+  body: { fontFamily: PALATINO_STACK, fontSizePx: 18 },
 };
 
 function parseFontStyle(raw: unknown, fallback: FontStyleSetting): FontStyleSetting {
@@ -70,6 +75,7 @@ export interface EditorToolbarSettings {
   bulletList: boolean;
   orderedList: boolean;
   sceneBreak: boolean;
+  pageBreak: boolean;
   fontFamily: boolean;
   fontSize: boolean;
 }
@@ -82,6 +88,7 @@ export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
   bulletList: false,
   orderedList: false,
   sceneBreak: true,
+  pageBreak: true,
   fontFamily: false,
   fontSize: false,
 };
@@ -101,6 +108,7 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
     bulletList: pick("bulletList"),
     orderedList: pick("orderedList"),
     sceneBreak: pick("sceneBreak"),
+    pageBreak: pick("pageBreak"),
     fontFamily: pick("fontFamily"),
     fontSize: pick("fontSize"),
   };
