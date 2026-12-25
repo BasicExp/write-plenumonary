@@ -1091,12 +1091,17 @@ export function App() {
                     typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
                   }
                   readOnly={isEditorLocked}
+                  wordGroups={wordGroups.groups}
                   focusMatch={focusMatch}
                   onChange={handleEditorChange}
                   onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
                   onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
                   onOpenSettings={() => setShowSettings(true)}
+                  onOpenWordGroup={(groupId) => {
+                    void flushPendingSave();
+                    setActiveWordGroupId(groupId);
+                  }}
                 />
               ) : (
                 <div className="flex-1 flex items-center justify-center text-sm text-stone-400">
