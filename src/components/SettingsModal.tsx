@@ -58,6 +58,7 @@ const TOOLBAR_OPTIONS: { key: keyof EditorToolbarSettings; label: string }[] = [
   { key: "italic", label: "Italic" },
   { key: "headings", label: "Headings (H1–H3)" },
   { key: "sceneBreak", label: "Scene Break" },
+  { key: "pageBreak", label: "Page Break" },
   { key: "bulletList", label: "Bullet List" },
   { key: "orderedList", label: "Numbered List" },
   { key: "blockquote", label: "Blockquote" },

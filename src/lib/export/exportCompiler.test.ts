@@ -46,6 +46,27 @@ describe("exportCompiler", () => {
     expect(html).toContain("safe");
   });
 
+  it("converts manual page breaks for HTML preview and PDF print", () => {
+    const html = markdownBodyToHtml(
+      'Before break.\n\n<div data-page-break="" class="page-break"></div>\n\nAfter break.'
+    );
+    expect(html).toContain('<div class="manual-page-break"');
+    expect(html).toContain("Before break.");
+    expect(html).toContain("After break.");
+  });
+
+  it("converts multi-line tiptap-markdown page breaks without leaking raw HTML", () => {
+    const html = markdownBodyToHtml(
+      'Before break.\n\n<div data-page-break="" class="page-break">\n\n</div>\n\nTesting out page break'
+    );
+    expect(html).toContain('<div class="manual-page-break"');
+    expect(html).not.toContain("data-page-break");
+    expect(html).not.toContain("&lt;div");
+    expect(html).not.toContain("&lt;/div&gt;");
+    expect(html).toContain("Before break.");
+    expect(html).toContain("Testing out page break");
+  });
+
   it("compiles a standalone HTML snapshot with title, author, and headings", () => {
     const manifest = createDefaultManifest("The Fog", "Scalzi");
     const html = compileProjectToHtml(
