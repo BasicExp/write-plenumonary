@@ -11,15 +11,19 @@ import {
   ArrowDown,
   Pencil,
   Lock,
+  Tags,
 } from "lucide-react";
 import { normalizeSectionStatus, SECTION_STATUSES } from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
+import type { WordGroup } from "../lib/project/wordGroups";
 import { STATUS_CHIP_STYLES } from "./StatusChipDropdown";
 import type { FolderSummary } from "../lib/project/projectService";
 
 interface SidebarProps {
   folders: FolderSummary[];
   activeSectionId: string | null;
+  wordGroups: WordGroup[];
+  activeWordGroupId: string | null;
   onSelectSection: (sectionId: string) => void;
   onCreateFolder: (name: string) => void;
   onRenameFolder: (oldName: string, newName: string) => void;
@@ -27,11 +31,17 @@ interface SidebarProps {
   onCreateSection: (folderName: string, title: string) => void;
   onDeleteSection: (folderName: string, slug: string) => void;
   onMoveSection: (folderName: string, slug: string, direction: "up" | "down") => void;
+  onSelectWordGroup: (groupId: string) => void;
+  onCreateWordGroup: (name: string) => void;
+  onRenameWordGroup: (groupId: string, newName: string) => void;
+  onDeleteWordGroup: (group: WordGroup) => void;
 }
 
 export function Sidebar({
   folders,
   activeSectionId,
+  wordGroups,
+  activeWordGroupId,
   onSelectSection,
   onCreateFolder,
   onRenameFolder,
@@ -39,6 +49,10 @@ export function Sidebar({
   onCreateSection,
   onDeleteSection,
   onMoveSection,
+  onSelectWordGroup,
+  onCreateWordGroup,
+  onRenameWordGroup,
+  onDeleteWordGroup,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [addingFolder, setAddingFolder] = useState(false);
@@ -47,6 +61,10 @@ export function Sidebar({
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [renameFolderValue, setRenameFolderValue] = useState("");
+  const [addingWordGroup, setAddingWordGroup] = useState(false);
+  const [newWordGroupName, setNewWordGroupName] = useState("");
+  const [renamingWordGroupId, setRenamingWordGroupId] = useState<string | null>(null);
+  const [renameWordGroupValue, setRenameWordGroupValue] = useState("");
 
   const toggleFolder = (name: string) => {
     setCollapsed((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -76,6 +94,23 @@ export function Sidebar({
       onRenameFolder(oldName, trimmed);
     }
     setRenamingFolder(null);
+  };
+
+  const submitNewWordGroup = () => {
+    const trimmed = newWordGroupName.trim();
+    if (trimmed) {
+      onCreateWordGroup(trimmed);
+    }
+    setNewWordGroupName("");
+    setAddingWordGroup(false);
+  };
+
+  const submitRenameWordGroup = (groupId: string, oldName: string) => {
+    const trimmed = renameWordGroupValue.trim();
+    if (trimmed && trimmed !== oldName) {
+      onRenameWordGroup(groupId, trimmed);
+    }
+    setRenamingWordGroupId(null);
   };
 
   return (
@@ -205,7 +240,7 @@ export function Sidebar({
               {!isCollapsed && (
                 <div className="mt-0.5 pl-4 space-y-0.5">
                   {folder.sections.map((section, idx) => {
-                    const isActive = section.id === activeSectionId;
+                    const isActive = !activeWordGroupId && section.id === activeSectionId;
                     const sectionStatus = normalizeSectionStatus(section.status);
                     const statusStyle = STATUS_CHIP_STYLES[sectionStatus];
                     const statusLabel =
@@ -323,6 +358,118 @@ export function Sidebar({
             </div>
           );
         })}
+
+        <div className="pt-3 mt-2 border-t border-stone-200/80">
+          <div className="flex items-center justify-between px-1 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+            <span>Word Groups</span>
+            <button
+              type="button"
+              title="New word group"
+              aria-label="New word group"
+              onClick={() => setAddingWordGroup(true)}
+              className="p-1 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {addingWordGroup && (
+            <div className="px-1 pb-2">
+              <input
+                autoFocus
+                value={newWordGroupName}
+                onChange={(e) => setNewWordGroupName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitNewWordGroup();
+                  if (e.key === "Escape") {
+                    setAddingWordGroup(false);
+                    setNewWordGroupName("");
+                  }
+                }}
+                onBlur={submitNewWordGroup}
+                placeholder="Word group name…"
+                className="w-full px-2 py-1 text-sm bg-white border border-amber-400 rounded outline-none"
+              />
+            </div>
+          )}
+
+          {wordGroups.length === 0 && !addingWordGroup && (
+            <div className="px-2 py-3 text-center text-xs text-stone-400">
+              No word groups yet. Click <strong>+</strong> to add one.
+            </div>
+          )}
+
+          <div className="space-y-0.5">
+            {wordGroups.map((group) => {
+              const isSelected = group.id === activeWordGroupId;
+              return (
+                <div
+                  key={group.id}
+                  onClick={() => onSelectWordGroup(group.id)}
+                  className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    isSelected
+                      ? "bg-amber-100/80 text-stone-900 font-medium"
+                      : "text-stone-700 hover:bg-stone-200/60"
+                  }`}
+                >
+                  <Tags
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isSelected ? "text-amber-700" : "text-stone-400"
+                    }`}
+                  />
+                  {renamingWordGroupId === group.id ? (
+                    <input
+                      autoFocus
+                      value={renameWordGroupValue}
+                      onChange={(e) => setRenameWordGroupValue(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") submitRenameWordGroup(group.id, group.name);
+                        if (e.key === "Escape") setRenamingWordGroupId(null);
+                      }}
+                      onBlur={() => submitRenameWordGroup(group.id, group.name)}
+                      className="flex-1 min-w-0 px-1 py-0.5 text-xs bg-white border border-amber-400 rounded outline-none"
+                    />
+                  ) : (
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm truncate">{group.name}</div>
+                      <div className="text-[11px] font-normal text-stone-400">
+                        {group.words.length} {group.words.length === 1 ? "word" : "words"}
+                      </div>
+                    </div>
+                  )}
+
+                  {renamingWordGroupId !== group.id && (
+                    <div
+                      className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        title="Rename word group"
+                        onClick={() => {
+                          setRenamingWordGroupId(group.id);
+                          setRenameWordGroupValue(group.name);
+                        }}
+                        className="p-0.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-300/60"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete word group"
+                        onClick={() => onDeleteWordGroup(group)}
+                        className="p-0.5 rounded text-stone-400 hover:text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="shrink-0 px-3 py-2.5 border-t border-stone-200/80 text-[11px] leading-snug text-stone-400">

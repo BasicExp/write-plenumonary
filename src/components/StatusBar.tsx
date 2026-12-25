@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   FileText,
   BookOpen,
-  Tags,
 } from "lucide-react";
 import { formatWordCount } from "../lib/project/wordCount";
 
@@ -29,7 +28,6 @@ interface StatusBarProps {
   onToggleSidebar: () => void;
   onToggleInspector: () => void;
   onToggleAutoDrafting: () => void;
-  onOpenWordGroups: () => void;
 }
 
 interface WordCountPillProps {
@@ -164,7 +162,6 @@ export function StatusBar({
   onToggleSidebar,
   onToggleInspector,
   onToggleAutoDrafting,
-  onOpenWordGroups,
 }: StatusBarProps) {
   return (
     <footer className="h-9 shrink-0 border-t border-stone-200 bg-stone-100 px-3 flex items-center justify-between text-xs text-stone-600 select-none">
@@ -224,15 +221,6 @@ export function StatusBar({
           count={projectWordCount}
           goal={projectWordCountGoal}
         />
-        <button
-          type="button"
-          onClick={onOpenWordGroups}
-          title="Word Groups (lookup, find usages, replace all)"
-          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-stone-300/90 bg-white/80 text-[11px] font-medium text-stone-700 hover:border-stone-400 hover:bg-white transition-colors"
-        >
-          <Tags className="w-3 h-3 text-stone-500 shrink-0" />
-          <span>Word Groups</span>
-        </button>
       </div>
 
       <div className="flex items-center gap-2">
