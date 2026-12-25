@@ -139,7 +139,13 @@ function renderInlineMarkdown(line: string): string {
 }
 
 export function markdownBodyToHtml(markdown: string): string {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const normalized = markdown
+    .replace(/\r\n/g, "\n")
+    .replace(
+      /<div\b[^>]*(?:data-page-break|class="[^"]*page-break[^"]*")[^>]*>\s*<\/div>/gi,
+      '\n\n<div data-page-break="" class="page-break"></div>\n\n'
+    );
+  const lines = normalized.split("\n");
   const out: string[] = [];
   let inUl = false;
   let inOl = false;

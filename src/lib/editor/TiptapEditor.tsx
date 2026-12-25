@@ -28,16 +28,28 @@ import {
   Settings,
 } from "lucide-react";
 
+const AUTO_PAGE_HEIGHT_PX = 883; // US Letter 11in - 2 * 0.9in print margins = 9.2in @ 96dpi
+
 const PageBreak = Node.create({
   name: "pageBreak",
   group: "block",
   atom: true,
   selectable: true,
   parseHTML() {
-    return [{ tag: 'div[data-page-break]' }, { tag: "div.page-break" }];
+    return [{ tag: "div[data-page-break]" }, { tag: "div.page-break" }];
   },
   renderHTML() {
     return ["div", { "data-page-break": "", class: "page-break" }];
+  },
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state: { write: (s: string) => void; closeBlock: (n: unknown) => void }, node: unknown) {
+          state.write('<div data-page-break="" class="page-break"></div>');
+          state.closeBlock(node);
+        },
+      },
+    };
   },
   addKeyboardShortcuts() {
     return {
@@ -171,6 +183,8 @@ export function TiptapEditor({
 }: TiptapEditorProps) {
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
+  const contentContainerRef = useRef<HTMLDivElement>(null);
+  const [autoPageBreaks, setAutoPageBreaks] = useState<Array<{ y: number; pageNumber: number }>>([]);
   const subheadingRef = useRef<HTMLInputElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
   const [revealSubheading, setRevealSubheading] = useState(false);
@@ -246,6 +260,68 @@ export function TiptapEditor({
       subheadingRef.current?.focus();
     }
   }, [revealSubheading]);
+
+  useEffect(() => {
+    const container = contentContainerRef.current;
+    if (!container) return;
+
+    const recalculate = () => {
+      const containerRect = container.getBoundingClientRect();
+      const totalHeight = container.scrollHeight;
+      const manualEls = Array.from(
+        container.querySelectorAll<HTMLElement>("div[data-page-break], div.page-break")
+      );
+      const manualPositions = manualEls
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return {
+            top: rect.top - containerRect.top,
+            bottom: rect.bottom - containerRect.top,
+          };
+        })
+        .sort((a, b) => a.top - b.top);
+
+      const guides: Array<{ y: number; pageNumber: number }> = [];
+      let segmentStart = 0;
+      let pageNumber = 1;
+
+      for (const brk of manualPositions) {
+        let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
+        while (nextY < brk.top - 24) {
+          pageNumber += 1;
+          guides.push({ y: nextY, pageNumber });
+          nextY += AUTO_PAGE_HEIGHT_PX;
+        }
+        segmentStart = brk.bottom;
+        pageNumber += 1;
+      }
+
+      let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
+      while (nextY < totalHeight - 24) {
+        pageNumber += 1;
+        guides.push({ y: nextY, pageNumber });
+        nextY += AUTO_PAGE_HEIGHT_PX;
+      }
+
+      setAutoPageBreaks((prev) => {
+        if (
+          prev.length === guides.length &&
+          prev.every(
+            (item, idx) =>
+              Math.abs(item.y - guides[idx].y) < 1 && item.pageNumber === guides[idx].pageNumber
+          )
+        ) {
+          return prev;
+        }
+        return guides;
+      });
+    };
+
+    recalculate();
+    const observer = new ResizeObserver(recalculate);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [editor, markdown, heading, subheading, typography, effectiveBodySize, tabSize]);
 
   if (!editor) {
     return null;
@@ -537,7 +613,8 @@ export function TiptapEditor({
 
       <div className="flex-1 overflow-y-auto px-10 py-10">
         <div
-          className="max-w-4xl mx-auto"
+          ref={contentContainerRef}
+          className="relative max-w-4xl mx-auto"
           style={
             {
               "--editor-body-font": effectiveBodyFont,
@@ -610,6 +687,18 @@ export function TiptapEditor({
           <div style={{ tabSize }}>
             <EditorContent editor={editor} />
           </div>
+          {autoPageBreaks.map((guide) => (
+            <div
+              key={`${guide.pageNumber}-${Math.round(guide.y)}`}
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-x-0 border-t border-dashed border-stone-200"
+              style={{ top: `${guide.y}px` }}
+            >
+              <span className="absolute right-0 -top-2.5 bg-[#fafaf9] pl-2 text-[10px] font-medium uppercase tracking-wider text-stone-400">
+                Page {guide.pageNumber}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
