@@ -1013,9 +1013,9 @@ export function App() {
               )}
 
               {isViewingHistorical && loadedDraft && activeSectionId && (
-                <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 flex items-center justify-between text-xs text-emerald-950">
+                <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between text-xs text-amber-950">
                   <div className="flex items-center gap-2">
-                    <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                     <span>
                       Viewing historical draft{" "}
                       <strong>{formatDraftDisplayLabel(loadedDraft.draftFile)}</strong> (read-only)
@@ -1024,7 +1024,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => void handleRestoreDraft(loadedDraft.draftFile)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100 font-medium"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-medium"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Restore as New Draft</span>
