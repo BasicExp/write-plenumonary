@@ -40,8 +40,6 @@ interface WordGroupEditorProps {
   wordGroups: WordGroupsFile;
   projectIndex: ProjectIndex;
   service: ProjectService;
-  autoFocusAddWord?: boolean;
-  onAutoFocusConsumed?: () => void;
   onSaveWordGroups: (next: WordGroupsFile) => Promise<void>;
   onFlushPendingSave: () => Promise<void>;
   onAfterBulkReplace: (sectionsUpdated: number, totalReplacements: number) => Promise<void>;
@@ -53,8 +51,6 @@ export function WordGroupEditor({
   wordGroups,
   projectIndex,
   service,
-  autoFocusAddWord = false,
-  onAutoFocusConsumed,
   onSaveWordGroups,
   onFlushPendingSave,
   onAfterBulkReplace,
@@ -96,14 +92,8 @@ export function WordGroupEditor({
     setReplacingTerm(null);
     setReplacementValue("");
     setStatusMessage(null);
+    addWordInputRef.current?.focus();
   }, [group.id]);
-
-  useEffect(() => {
-    if (autoFocusAddWord) {
-      addWordInputRef.current?.focus();
-      onAutoFocusConsumed?.();
-    }
-  }, [autoFocusAddWord, group.id, onAutoFocusConsumed]);
 
   const updateGroups = async (nextGroups: WordGroup[]) => {
     await onSaveWordGroups({

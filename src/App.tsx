@@ -86,7 +86,6 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [activeWordGroupId, setActiveWordGroupId] = useState<string | null>(null);
-  const [newlyCreatedWordGroupId, setNewlyCreatedWordGroupId] = useState<string | null>(null);
   const [wordGroups, setWordGroups] = useState<WordGroupsFile>(() => createEmptyWordGroupsFile());
   const [focusMatch, setFocusMatch] = useState<{
     term: string;
@@ -891,7 +890,10 @@ export function App() {
               activeSectionId={activeSectionId}
               wordGroups={wordGroups.groups}
               activeWordGroupId={activeWordGroupId}
-              onSelectSection={(id) => void openSection(service, id)}
+              onSelectSection={(id) => {
+                setFocusMatch(null);
+                void openSection(service, id);
+              }}
               onCreateFolder={(name) => void handleCreateFolder(name)}
               onRenameFolder={(o, n) => void handleRenameFolder(o, n)}
               onDeleteFolder={(name) => void handleDeleteFolder(name)}
@@ -916,7 +918,6 @@ export function App() {
                   await saveWordGroups(service.adapter, next);
                   setWordGroups(next);
                   await flushPendingSave();
-                  setNewlyCreatedWordGroupId(created.id);
                   setActiveWordGroupId(created.id);
                 })();
               }}
@@ -981,8 +982,6 @@ export function App() {
               wordGroups={wordGroups}
               projectIndex={projectIndex}
               service={service}
-              autoFocusAddWord={newlyCreatedWordGroupId === activeWordGroupId}
-              onAutoFocusConsumed={() => setNewlyCreatedWordGroupId(null)}
               onSaveWordGroups={async (next) => {
                 await saveWordGroups(service.adapter, next);
                 setWordGroups(next);

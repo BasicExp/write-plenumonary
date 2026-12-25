@@ -205,6 +205,13 @@ export function TiptapEditor({
     }
   }, [editor, documentKey, markdown]);
 
+  useEffect(() => {
+    if (!editor || readOnly || focusMatch) return;
+    window.requestAnimationFrame(() => {
+      editor.commands.focus("end");
+    });
+  }, [editor, documentKey, readOnly, focusMatch]);
+
   const effectiveBodyFont = fontFamilyOverride || typography.body.fontFamily;
   const effectiveBodySize =
     typeof fontSizeOverride === "number" && fontSizeOverride > 0
