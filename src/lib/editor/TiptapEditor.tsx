@@ -5,7 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
 import { Markdown } from "tiptap-markdown";
 import { ensureGoogleFontLoaded } from "../project/googleFonts";
-import { buildWholeWordRegex } from "../project/wordGroups";
+import { buildWholeWordRegex, type WordGroup } from "../project/wordGroups";
 import {
   DEFAULT_EDITOR_TOOLBAR,
   DEFAULT_TYPOGRAPHY,
@@ -27,6 +27,11 @@ import {
   Undo2,
   Redo2,
   Settings,
+  WholeWord,
+  ArrowUpRight,
+  Check,
+  Copy,
+  X,
 } from "lucide-react";
 
 const AUTO_PAGE_HEIGHT_PX = 883; // US Letter 11in - 2 * 0.9in print margins = 9.2in @ 96dpi
@@ -158,6 +163,7 @@ interface TiptapEditorProps {
   fontFamilyOverride?: string;
   fontSizeOverride?: number;
   readOnly?: boolean;
+  wordGroups?: WordGroup[];
   focusMatch?: {
     term: string;
     occurrenceIndex: number;
@@ -169,6 +175,7 @@ interface TiptapEditorProps {
   onSubheadingChange?: (value: string) => void;
   onFontOverrideChange?: (patch: { fontFamily?: string; fontSizePx?: number }) => void;
   onOpenSettings?: () => void;
+  onOpenWordGroup?: (groupId: string) => void;
 }
 
 export function TiptapEditor({
@@ -182,12 +189,14 @@ export function TiptapEditor({
   fontFamilyOverride,
   fontSizeOverride,
   readOnly = false,
+  wordGroups = [],
   focusMatch = null,
   onChange,
   onHeadingChange,
   onSubheadingChange,
   onFontOverrideChange,
   onOpenSettings,
+  onOpenWordGroup,
 }: TiptapEditorProps) {
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
@@ -197,7 +206,17 @@ export function TiptapEditor({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
   const [revealSubheading, setRevealSubheading] = useState(false);
-  const [, setSelectionTick] = useState(0);
+  const [selectionTick, setSelectionTick] = useState(0);
+  const [cursorWordGroupChip, setCursorWordGroupChip] = useState<{
+    groups: WordGroup[];
+    matchedTerm: string;
+    top: number;
+    left: number;
+    placeBelow: boolean;
+  } | null>(null);
+  const [openChipPopoverGroupId, setOpenChipPopoverGroupId] = useState<string | null>(null);
+  const [copiedChipTerm, setCopiedChipTerm] = useState<string | null>(null);
+  const chipContainerRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -228,6 +247,8 @@ export function TiptapEditor({
     },
     onUpdate: ({ editor: instance }) => {
       if (isApplyingExternal.current) return;
+      setCursorWordGroupChip(null);
+      setOpenChipPopoverGroupId(null);
       const mdStorage = instance.storage.markdown as { getMarkdown: () => string } | undefined;
       const nextMd = mdStorage ? mdStorage.getMarkdown() : instance.getText();
       onChangeRef.current(nextMd);
@@ -332,6 +353,110 @@ export function TiptapEditor({
       });
     }
   }, [editor, documentKey, focusMatch]);
+
+  useEffect(() => {
+    if (!openChipPopoverGroupId) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (chipContainerRef.current && !chipContainerRef.current.contains(e.target as globalThis.Node)) {
+        setOpenChipPopoverGroupId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenChipPopoverGroupId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openChipPopoverGroupId]);
+
+  useEffect(() => {
+    if (!editor || wordGroups.length === 0) {
+      setCursorWordGroupChip(null);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const { selection } = editor.state;
+      if (!selection.empty) {
+        setCursorWordGroupChip(null);
+        setOpenChipPopoverGroupId(null);
+        return;
+      }
+
+      const { $from } = selection;
+      if (!$from.parent.isTextblock) {
+        setCursorWordGroupChip(null);
+        return;
+      }
+
+      const blockText = $from.parent.textBetween(0, $from.parent.content.size, undefined, " ");
+      const cursorOffset = $from.parentOffset;
+      const matchedGroups: WordGroup[] = [];
+      let bestMatchStart: number | null = null;
+      let bestMatchedTerm = "";
+
+      for (const group of wordGroups) {
+        let groupMatched = false;
+        for (const entry of group.words) {
+          const term = entry.term.trim();
+          if (!term) continue;
+          const regex = buildWholeWordRegex(term);
+          let match: RegExpExecArray | null;
+          while ((match = regex.exec(blockText)) !== null) {
+            const start = match.index;
+            const end = match.index + match[0].length;
+            if (cursorOffset >= start && cursorOffset <= end) {
+              if (!groupMatched) {
+                matchedGroups.push(group);
+                groupMatched = true;
+              }
+              if (bestMatchStart === null || match[0].length > bestMatchedTerm.length) {
+                bestMatchStart = start;
+                bestMatchedTerm = match[0];
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      if (matchedGroups.length === 0 || bestMatchStart === null) {
+        setCursorWordGroupChip(null);
+        setOpenChipPopoverGroupId(null);
+        return;
+      }
+
+      const container = contentContainerRef.current;
+      if (!container) return;
+      try {
+        const coords = editor.view.coordsAtPos($from.start() + bestMatchStart);
+        const containerRect = container.getBoundingClientRect();
+        const scrollRect = scrollContainerRef.current?.getBoundingClientRect();
+        const relativeTop = coords.top - containerRect.top;
+        const relativeBottom = coords.bottom - containerRect.top;
+        const placeBelow = scrollRect ? coords.top - scrollRect.top < 52 : relativeTop < 52;
+        const maxLeft = Math.max(0, containerRect.width - 200);
+        const relativeLeft = Math.min(maxLeft, Math.max(0, coords.left - containerRect.left));
+
+        setCursorWordGroupChip({
+          groups: matchedGroups,
+          matchedTerm: bestMatchedTerm,
+          top: placeBelow ? relativeBottom + 6 : relativeTop - 32,
+          left: relativeLeft,
+          placeBelow,
+        });
+      } catch {
+        setCursorWordGroupChip(null);
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [editor, selectionTick, wordGroups, documentKey]);
 
   useEffect(() => {
     const container = contentContainerRef.current;
@@ -759,6 +884,130 @@ export function TiptapEditor({
           <div style={{ tabSize }}>
             <EditorContent editor={editor} />
           </div>
+          {cursorWordGroupChip && (
+            <div
+              ref={chipContainerRef}
+              className="absolute z-30"
+              style={{
+                top: `${cursorWordGroupChip.top}px`,
+                left: `${cursorWordGroupChip.left}px`,
+              }}
+            >
+              <div className="flex items-center gap-1">
+                {cursorWordGroupChip.groups.map((group) => {
+                  const isOpen = openChipPopoverGroupId === group.id;
+                  return (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        setOpenChipPopoverGroupId((prev) => (prev === group.id ? null : group.id))
+                      }
+                      title={`Word Group: ${group.name}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-sans font-medium shadow-sm transition-colors ${
+                        isOpen
+                          ? "bg-amber-50 border-amber-300 text-amber-950"
+                          : "bg-white/95 border-stone-200 text-stone-700 hover:border-amber-300 hover:bg-amber-50/70"
+                      }`}
+                    >
+                      <WholeWord className="w-3 h-3 text-amber-600 shrink-0" />
+                      <span className="max-w-[140px] truncate">{group.name}</span>
+                      <ArrowUpRight className="w-3 h-3 text-stone-400 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {openChipPopoverGroupId &&
+                (() => {
+                  const activeGroup = cursorWordGroupChip.groups.find(
+                    (g) => g.id === openChipPopoverGroupId
+                  );
+                  if (!activeGroup) return null;
+                  return (
+                    <div
+                      className={`absolute left-0 ${
+                        cursorWordGroupChip.placeBelow ? "top-full mt-1.5" : "bottom-full mb-1.5"
+                      } w-64 rounded-lg bg-white border border-stone-200 shadow-lg p-3 text-xs font-sans text-stone-700 space-y-2`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <WholeWord className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span className="font-semibold text-stone-900 truncate">
+                            {activeGroup.name}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setOpenChipPopoverGroupId(null)}
+                          aria-label="Close word group preview"
+                          className="p-0.5 rounded text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      {activeGroup.description && (
+                        <p className="text-[11px] text-stone-500 leading-relaxed">
+                          {activeGroup.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                        {activeGroup.words.map((entry) => {
+                          const isCopied = copiedChipTerm === entry.term;
+                          return (
+                            <button
+                              key={entry.term}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(entry.term).then(() => {
+                                  setCopiedChipTerm(entry.term);
+                                  window.setTimeout(() => {
+                                    setCopiedChipTerm((prev) =>
+                                      prev === entry.term ? null : prev
+                                    );
+                                  }, 1100);
+                                });
+                              }}
+                              title="Click to copy"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-100 hover:bg-amber-100/70 text-[11px] text-stone-800 transition-colors"
+                            >
+                              <span>{entry.term}</span>
+                              {isCopied ? (
+                                <Check className="w-2.5 h-2.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-2.5 h-2.5 text-stone-400" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {onOpenWordGroup && (
+                        <div className="pt-2 border-t border-stone-100">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setOpenChipPopoverGroupId(null);
+                              onOpenWordGroup(activeGroup.id);
+                            }}
+                            className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-stone-900 text-white hover:bg-stone-800 text-[11px] font-medium"
+                          >
+                            <span>Open Word Group</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
           {autoPageBreaks.map((guide) => (
             <div
               key={`${guide.pageNumber}-${Math.round(guide.y)}`}
