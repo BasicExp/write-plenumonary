@@ -122,7 +122,12 @@ interface TiptapEditorProps {
   fontFamilyOverride?: string;
   fontSizeOverride?: number;
   readOnly?: boolean;
-  focusMatch?: { term: string; occurrenceIndex: number; nonce: number } | null;
+  focusMatch?: {
+    term: string;
+    occurrenceIndex: number;
+    nonce: number;
+    matchSubstring?: boolean;
+  } | null;
   onChange: (markdown: string) => void;
   onHeadingChange?: (value: string) => void;
   onSubheadingChange?: (value: string) => void;
@@ -234,7 +239,16 @@ export function TiptapEditor({
 
   useEffect(() => {
     if (!editor || !focusMatch || !focusMatch.term.trim()) return;
-    const regex = buildWholeWordRegex(focusMatch.term);
+    const regex = focusMatch.matchSubstring
+      ? new RegExp(
+          focusMatch.term
+            .trim()
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replace(/['’]/g, "['’]")
+            .replace(/["“”]/g, '["“”]'),
+          "gi"
+        )
+      : buildWholeWordRegex(focusMatch.term);
 
     let seen = 0;
     let foundFrom: number | null = null;

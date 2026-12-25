@@ -91,6 +91,7 @@ export function App() {
     term: string;
     occurrenceIndex: number;
     nonce: number;
+    matchSubstring?: boolean;
   } | null>(null);
   const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
@@ -967,7 +968,12 @@ export function App() {
                 return matches;
               }}
               onSelectContentMatch={(sectionId, query) => {
-                setFocusMatch({ term: query, occurrenceIndex: 0, nonce: Date.now() });
+                setFocusMatch({
+                  term: query,
+                  occurrenceIndex: 0,
+                  nonce: Date.now(),
+                  matchSubstring: true,
+                });
                 void openSection(service, sectionId);
               }}
             />
