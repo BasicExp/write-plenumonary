@@ -16,7 +16,7 @@ import { WordGroupInspector } from "./components/WordGroupInspector";
 import { Inspector } from "./components/Inspector";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type SectionContentMatch } from "./components/Sidebar";
 import { StatusBar, type SaveStatus } from "./components/StatusBar";
 import { formatDraftDisplayLabel } from "./lib/project/autoDrafting";
 import {
@@ -943,9 +943,16 @@ export function App() {
                 })();
               }}
               onSearchSectionContent={async (query) => {
-                const q = query.trim().toLowerCase();
+                const q = query.trim();
                 if (!q) return {};
-                const matches: Record<string, string> = {};
+                const regex = new RegExp(
+                  q
+                    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                    .replace(/['’]/g, "['’]")
+                    .replace(/["“”]/g, '["“”]'),
+                  "gi"
+                );
+                const results: Record<string, SectionContentMatch[]> = {};
                 for (const folder of projectIndex.folders) {
                   for (const sec of folder.sections) {
                     try {
@@ -953,24 +960,34 @@ export function App() {
                         sec.id === activeSectionId
                           ? editorBody
                           : (await service.readSectionDraft(sec.id)).document.body;
-                      const idx = body.toLowerCase().indexOf(q);
-                      if (idx !== -1) {
-                        const start = Math.max(0, idx - 22);
-                        const end = Math.min(body.length, idx + q.length + 28);
+                      const found: SectionContentMatch[] = [];
+                      let match: RegExpExecArray | null;
+                      let occurrenceIndex = 0;
+                      regex.lastIndex = 0;
+                      while ((match = regex.exec(body)) !== null) {
+                        const start = Math.max(0, match.index - 22);
+                        const end = Math.min(body.length, match.index + match[0].length + 28);
                         const snippet = body.slice(start, end).replace(/\s+/g, " ").trim();
-                        matches[sec.id] = `${start > 0 ? "…" : ""}${snippet}${end < body.length ? "…" : ""}`;
+                        found.push({
+                          occurrenceIndex,
+                          snippet: `${start > 0 ? "…" : ""}${snippet}${end < body.length ? "…" : ""}`,
+                        });
+                        occurrenceIndex += 1;
+                      }
+                      if (found.length > 0) {
+                        results[sec.id] = found;
                       }
                     } catch {
                       // Skip unreadable section
                     }
                   }
                 }
-                return matches;
+                return results;
               }}
-              onSelectContentMatch={(sectionId, query) => {
+              onSelectContentMatch={(sectionId, query, occurrenceIndex) => {
                 setFocusMatch({
                   term: query,
-                  occurrenceIndex: 0,
+                  occurrenceIndex,
                   nonce: Date.now(),
                   matchSubstring: true,
                 });

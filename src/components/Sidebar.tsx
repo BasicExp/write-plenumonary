@@ -21,6 +21,11 @@ import type { WordGroup } from "../lib/project/wordGroups";
 import { STATUS_CHIP_STYLES } from "./StatusChipDropdown";
 import type { FolderSummary } from "../lib/project/projectService";
 
+export interface SectionContentMatch {
+  occurrenceIndex: number;
+  snippet: string;
+}
+
 interface SidebarProps {
   folders: FolderSummary[];
   activeSectionId: string | null;
@@ -36,8 +41,8 @@ interface SidebarProps {
   onSelectWordGroup: (groupId: string) => void;
   onCreateWordGroup: (name: string) => void;
   onDeleteWordGroup: (group: WordGroup) => void;
-  onSearchSectionContent?: (query: string) => Promise<Record<string, string>>;
-  onSelectContentMatch?: (sectionId: string, query: string) => void;
+  onSearchSectionContent?: (query: string) => Promise<Record<string, SectionContentMatch[]>>;
+  onSelectContentMatch?: (sectionId: string, query: string, occurrenceIndex: number) => void;
 }
 
 export function Sidebar({
@@ -70,7 +75,7 @@ export function Sidebar({
   const [addingWordGroup, setAddingWordGroup] = useState(false);
   const [newWordGroupName, setNewWordGroupName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [contentMatches, setContentMatches] = useState<Record<string, string>>({});
+  const [contentMatches, setContentMatches] = useState<Record<string, SectionContentMatch[]>>({});
   const onSearchSectionContentRef = useRef(onSearchSectionContent);
   onSearchSectionContentRef.current = onSearchSectionContent;
 
@@ -143,12 +148,12 @@ export function Sidebar({
             (section) =>
               section.title.toLowerCase().includes(query) ||
               folder.name.toLowerCase().includes(query) ||
-              Boolean(contentMatches[section.id])
+              (contentMatches[section.id]?.length ?? 0) > 0
           )
           .map((section) => ({
             folderName: folder.name,
             section,
-            snippet: contentMatches[section.id],
+            matches: contentMatches[section.id] ?? [],
           }))
       )
     : [];
@@ -203,50 +208,83 @@ export function Sidebar({
             </div>
           )}
 
-          {sectionResults.map(({ folderName, section, snippet }) => {
+          {sectionResults.map(({ folderName, section, matches }) => {
             const isActive = !activeWordGroupId && section.id === activeSectionId;
             const sectionStatus = normalizeSectionStatus(section.status);
             const statusStyle = STATUS_CHIP_STYLES[sectionStatus];
             const statusLabel =
               SECTION_STATUSES.find((s) => s.value === sectionStatus)?.label ?? "Draft";
             return (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() => {
-                  if (snippet && onSelectContentMatch) {
-                    onSelectContentMatch(section.id, searchQuery.trim());
-                  } else {
-                    onSelectSection(section.id);
-                  }
-                  setSearchQuery("");
-                }}
-                className={`w-full text-left flex items-center gap-1.5 px-2 py-1.5 rounded-md transition-colors ${
-                  isActive
-                    ? "bg-amber-100/80 text-stone-900 font-medium"
-                    : "text-stone-700 hover:bg-stone-200/60"
-                }`}
-              >
-                <span
-                  title={`Status: ${statusLabel}`}
-                  aria-label={`Status: ${statusLabel}`}
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: statusStyle.dot }}
-                />
-                <FileText
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isActive ? "text-amber-700" : "text-stone-400"
+              <div key={section.id} className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (matches.length > 0 && onSelectContentMatch) {
+                      onSelectContentMatch(section.id, searchQuery.trim(), matches[0].occurrenceIndex);
+                    } else {
+                      onSelectSection(section.id);
+                    }
+                    setSearchQuery("");
+                  }}
+                  className={`w-full text-left flex items-center gap-1.5 px-2 py-1.5 rounded-md transition-colors ${
+                    isActive
+                      ? "bg-amber-100/80 text-stone-900 font-medium"
+                      : "text-stone-700 hover:bg-stone-200/60"
                   }`}
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm truncate">
-                    {section.title.trim() ? section.title : "No Heading"}
+                >
+                  <span
+                    title={`Status: ${statusLabel}`}
+                    aria-label={`Status: ${statusLabel}`}
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: statusStyle.dot }}
+                  />
+                  <FileText
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive ? "text-amber-700" : "text-stone-400"
+                    }`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm truncate flex items-center gap-1.5">
+                      <span className="truncate">
+                        {section.title.trim() ? section.title : "No Heading"}
+                      </span>
+                      {matches.length > 1 && (
+                        <span className="text-[11px] font-normal text-stone-400 shrink-0">
+                          ({matches.length})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-normal text-stone-400 truncate">
+                      {folderName}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-normal text-stone-400 truncate">
-                    {snippet ? snippet : folderName}
+                </button>
+                {matches.length > 0 && (
+                  <div className="pl-7 pr-1 space-y-0.5">
+                    {matches.map((match) => (
+                      <button
+                        key={match.occurrenceIndex}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectContentMatch) {
+                            onSelectContentMatch(
+                              section.id,
+                              searchQuery.trim(),
+                              match.occurrenceIndex
+                            );
+                          } else {
+                            onSelectSection(section.id);
+                          }
+                          setSearchQuery("");
+                        }}
+                        className="w-full text-left pl-2 pr-1.5 py-1 border-l-2 border-stone-200 hover:border-amber-400 hover:bg-stone-200/50 rounded-r text-[11px] text-stone-600 font-serif truncate transition-colors"
+                      >
+                        {match.snippet}
+                      </button>
+                    ))}
                   </div>
-                </div>
-              </button>
+                )}
+              </div>
             );
           })}
 
