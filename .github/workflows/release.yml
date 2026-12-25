@@ -13,19 +13,7 @@ permissions:
   contents: write
 
 jobs:
-  prepare-release:
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Reset rolling latest release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release delete latest --repo "${{ github.repository }}" --yes --cleanup-tag
-          fi
-
   publish-tauri:
-    needs: prepare-release
     strategy:
       fail-fast: false
       matrix:
@@ -97,8 +85,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: latest
-          releaseName: "You Are Write (Latest)"
+          tagName: v0.1.${{ github.run_number }}
+          releaseName: "You Are Write v0.1.${{ github.run_number }}"
           releaseBody: |
             Automated desktop build published from `main`. Pick the installer for your system:
 
@@ -120,8 +108,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          TAG: v0.1.${{ github.run_number }}
         run: |
-          ASSETS=$(gh release view latest --repo "$REPO" --json assets --jq '.assets[].name')
+          ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
           find_asset() {
             echo "$ASSETS" | grep -E "$1" | head -n 1 || true
           }
@@ -135,14 +124,14 @@ jobs:
           link_for() {
             local file="$1"
             if [ -n "$file" ]; then
-              echo "[Download \`$file\`](https://github.com/$REPO/releases/download/latest/$file)"
+              echo "[Download \`$file\`](https://github.com/$REPO/releases/download/$TAG/$file)"
             else
               echo "_Not available for this build_"
             fi
           }
 
           cat > release-notes.md <<EOF
-          Automated desktop build of **You Are Write** (v0.1.${{ github.run_number }}).
+          Automated desktop build of **You Are Write** ($TAG).
 
           ### Downloads
 
@@ -159,4 +148,4 @@ jobs:
           *Note: The \`.sig\` files, \`.app.tar.gz\` archive, and \`latest.json\` in the **Assets** list below are used automatically by You Are Write's in-app updater and can be ignored.*
           EOF
 
-          gh release edit latest --repo "$REPO" --notes-file release-notes.md
+          gh release edit "$TAG" --repo "$REPO" --notes-file release-notes.md
