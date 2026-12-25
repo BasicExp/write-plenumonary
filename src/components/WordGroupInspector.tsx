@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { WholeWord } from "lucide-react";
+import { Info, WholeWord } from "lucide-react";
 import type { WordGroup, WordGroupsFile } from "../lib/project/wordGroups";
+import { WordGroupInfoCard } from "./WordGroupInfoCard";
 
 interface WordGroupInspectorProps {
   group: WordGroup;
@@ -52,9 +53,26 @@ export function WordGroupInspector({
 
   return (
     <aside className="w-72 shrink-0 border-l border-stone-200 bg-stone-100/70 flex flex-col h-full overflow-y-auto">
-      <div className="px-4 py-3 border-b border-stone-200 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
-        <WholeWord className="w-4 h-4 text-amber-700 shrink-0" />
-        <span>Word Group</span>
+      <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
+        <div className="flex items-center gap-2">
+          <WholeWord className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>Word Group</span>
+        </div>
+        <div className="relative group">
+          <button
+            type="button"
+            aria-label="About Word Groups"
+            className="p-0.5 rounded text-stone-400 hover:text-stone-700 hover:bg-stone-200/70 transition-colors"
+          >
+            <Info className="w-3.5 h-3.5" />
+          </button>
+          <div
+            role="tooltip"
+            className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute top-full right-0 mt-2 w-64 z-40"
+          >
+            <WordGroupInfoCard className="shadow-lg" />
+          </div>
+        </div>
       </div>
 
       <div className="px-4 py-3 border-b border-stone-200 space-y-1.5">

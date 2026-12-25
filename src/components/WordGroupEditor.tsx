@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2, WholeWord } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
+import { WordGroupInfoCard } from "./WordGroupInfoCard";
+
+const HIDE_INFO_STORAGE_KEY = "yaw_hide_word_groups_info";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
   buildWholeWordRegex,
@@ -70,6 +73,22 @@ export function WordGroupEditor({
   const [replacingBusy, setReplacingBusy] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [infoDismissed, setInfoDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(HIDE_INFO_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleDismissInfo = () => {
+    setInfoDismissed(true);
+    try {
+      window.localStorage.setItem(HIDE_INFO_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     setActiveTerm(null);
@@ -209,19 +228,7 @@ export function WordGroupEditor({
   return (
     <div className="flex-1 overflow-y-auto px-10 py-10">
       <div className="max-w-3xl mx-auto space-y-5">
-        <div className="px-3.5 py-3 rounded-lg bg-white border border-stone-200 shadow-sm text-xs text-stone-600 leading-relaxed">
-          <div className="flex items-start gap-2">
-            <WholeWord className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600" />
-            <div>
-              <strong>Word Groups</strong> can be used to keep related ideas together like
-              characters and places. You check where they are used and update them everywhere at
-              once.
-            </div>
-          </div>
-          <div className="mt-2 pt-2 border-t border-stone-100 text-[11px] text-stone-400">
-            Usage matches only look for exact whole words/phrases and ignore capitalization.
-          </div>
-        </div>
+        {!infoDismissed && <WordGroupInfoCard onDismiss={handleDismissInfo} />}
 
         {statusMessage && (
           <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
