@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Replace, Search, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Copy, Info, Plus, Replace, Search, Trash2 } from "lucide-react";
 import type { ProjectIndex, ProjectService } from "../lib/project/projectService";
 import {
   findWordUsagesAcrossProject,
@@ -215,6 +215,15 @@ export function WordGroupEditor({
   return (
     <div className="flex-1 overflow-y-auto px-10 py-10">
       <div className="max-w-3xl mx-auto space-y-5">
+        <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-stone-100/80 border border-stone-200/80 text-xs leading-relaxed text-stone-600">
+          <Info className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
+          <p>
+            Word groups lump together associated ideas — like characters, places, or terms — so you
+            can keep track of them, find usages, and update them everywhere at once. Matches only
+            find exact whole words and ignore capitalization.
+          </p>
+        </div>
+
         {statusMessage && (
           <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
             {statusMessage}
