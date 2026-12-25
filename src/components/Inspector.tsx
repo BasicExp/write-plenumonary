@@ -146,11 +146,11 @@ export function Inspector({
           <button
             type="button"
             onClick={onCreateManualDraft}
-            title="Create a new draft snapshot now"
-            className="flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 hover:border-stone-300"
+            title="New draft"
+            aria-label="New draft"
+            className="p-0.5 rounded text-stone-500 hover:bg-stone-200/80 hover:text-stone-900"
           >
-            <Plus className="w-3 h-3" />
-            <span>New Draft</span>
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
