@@ -38,6 +38,7 @@ export function WordGroupEditor({
 
   const [replacingTerm, setReplacingTerm] = useState<string | null>(null);
   const [replacementValue, setReplacementValue] = useState("");
+  const [preserveCase, setPreserveCase] = useState(true);
   const [replacingBusy, setReplacingBusy] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -129,7 +130,8 @@ export function WordGroupEditor({
         projectIndex,
         oldTerm,
         nextTerm,
-        projectIndex.manifest.autoDrafting
+        projectIndex.manifest.autoDrafting,
+        preserveCase
       );
 
       const nextGroups = wordGroups.groups.map((g) =>
@@ -251,32 +253,53 @@ export function WordGroupEditor({
                 </div>
 
                 {isReplacing && (
-                  <div className="px-3.5 py-2.5 bg-amber-50/70 border-t border-amber-200/80 flex items-center gap-2">
-                    <span className="text-xs text-amber-950 shrink-0">Replace with:</span>
-                    <input
-                      type="text"
-                      autoFocus
-                      value={replacementValue}
-                      onChange={(e) => setReplacementValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          void handleConfirmReplace(entry.term);
+                  <div className="px-3.5 py-2.5 bg-amber-50/70 border-t border-amber-200/80 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-amber-950 shrink-0">Replace with:</span>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={replacementValue}
+                        onChange={(e) => setReplacementValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            void handleConfirmReplace(entry.term);
+                          }
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-white border border-amber-300 rounded outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          replacingBusy ||
+                          !replacementValue.trim() ||
+                          replacementValue.trim() === entry.term
                         }
-                      }}
-                      className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-white border border-amber-300 rounded outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        replacingBusy ||
-                        !replacementValue.trim() ||
-                        replacementValue.trim() === entry.term
-                      }
-                      onClick={() => void handleConfirmReplace(entry.term)}
-                      className="px-3 py-1 text-xs font-medium rounded bg-stone-900 text-white hover:bg-stone-800 disabled:opacity-40"
-                    >
-                      {replacingBusy ? "Updating…" : "Update All"}
-                    </button>
+                        onClick={() => void handleConfirmReplace(entry.term)}
+                        className="px-3 py-1 text-xs font-medium rounded bg-stone-900 text-white hover:bg-stone-800 disabled:opacity-40"
+                      >
+                        {replacingBusy ? "Updating…" : "Update All"}
+                      </button>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs text-amber-950 cursor-pointer select-none">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={preserveCase}
+                        aria-label="Match capitalization"
+                        onClick={() => setPreserveCase((v) => !v)}
+                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                          preserveCase ? "bg-amber-600" : "bg-stone-300"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                            preserveCase ? "translate-x-3.5" : "translate-x-0.5"
+                          }`}
+                        />
+                      </button>
+                      <span>Match capitalization (e.g. Lamp → Camp)</span>
+                    </label>
                   </div>
                 )}
 

@@ -51,6 +51,17 @@ describe("wordGroups", () => {
     expect(text).toBe("Clara met clara while CLARA watched.");
   });
 
+  it("uses exact replacement casing when preserveCase is false", () => {
+    const { text, replacements } = replaceWordInText(
+      "Lamp beside the lamp and LAMP.",
+      "lamp",
+      "camp",
+      false
+    );
+    expect(replacements).toBe(3);
+    expect(text).toBe("camp beside the camp and camp.");
+  });
+
   it("finds and replaces words across project sections while respecting Auto Drafting", async () => {
     const adapter = new MemoryStorageAdapter("test", {
       "project.yaml": [

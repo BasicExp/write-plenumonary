@@ -162,7 +162,8 @@ export function extractUsageSnippets(text: string, term: string, maxSnippets = 3
 export function replaceWordInText(
   text: string,
   oldTerm: string,
-  newTerm: string
+  newTerm: string,
+  preserveCase = true
 ): { text: string; replacements: number } {
   const trimmedOld = oldTerm.trim();
   const trimmedNew = newTerm.trim();
@@ -173,7 +174,7 @@ export function replaceWordInText(
   const regex = buildWholeWordRegex(trimmedOld);
   const updated = text.replace(regex, (found) => {
     replacements += 1;
-    return matchCase(found, trimmedNew);
+    return preserveCase ? matchCase(found, trimmedNew) : trimmedNew;
   });
   return { text: updated, replacements };
 }
@@ -214,7 +215,8 @@ export async function replaceWordAcrossProject(
   projectIndex: ProjectIndex,
   oldTerm: string,
   newTerm: string,
-  autoDraftingEnabled: boolean
+  autoDraftingEnabled: boolean,
+  preserveCase = true
 ): Promise<{ sectionsUpdated: number; totalReplacements: number }> {
   let sectionsUpdated = 0;
   let totalReplacements = 0;
@@ -226,7 +228,8 @@ export async function replaceWordAcrossProject(
         const { text: nextBody, replacements } = replaceWordInText(
           loaded.document.body,
           oldTerm,
-          newTerm
+          newTerm,
+          preserveCase
         );
         if (replacements > 0) {
           await service.saveSectionEdit(
