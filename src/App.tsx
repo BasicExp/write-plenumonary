@@ -10,6 +10,7 @@ import {
 import { ConflictBanner } from "./components/ConflictBanner";
 import { DemoBanner } from "./components/DemoBanner";
 import { ExportModal } from "./components/ExportModal";
+import { NewProjectModal } from "./components/NewProjectModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { WordGroupEditor } from "./components/WordGroupEditor";
 import { WordGroupInspector } from "./components/WordGroupInspector";
@@ -85,6 +86,7 @@ export function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showNewProject, setShowNewProject] = useState(false);
   const [activeWordGroupId, setActiveWordGroupId] = useState<string | null>(null);
   const [wordGroups, setWordGroups] = useState<WordGroupsFile>(() => createEmptyWordGroupsFile());
   const [focusMatch, setFocusMatch] = useState<{
@@ -399,9 +401,14 @@ export function App() {
     }
   };
 
-  const handleCreateProject = async () => {
-    const title = window.prompt("New project title:");
-    if (!title?.trim()) return;
+  const handleCreateProject = () => {
+    setShowNewProject(true);
+  };
+
+  const handleConfirmCreateProject = async (rawTitle: string) => {
+    const title = rawTitle.trim();
+    if (!title) return;
+    setShowNewProject(false);
 
     if (isDesktop) {
       const parent = await openDialog({
@@ -411,7 +418,6 @@ export function App() {
       });
       if (typeof parent !== "string" || !parent) return;
       const slug = title
-        .trim()
         .replace(/[<>:"/\\|?*]/g, "-")
         .trim();
       const sep = parent.includes("\\") ? "\\" : "/";
@@ -421,8 +427,8 @@ export function App() {
           createIfMissing: true,
         });
         const svc = new ProjectService(adapter);
-        await svc.scaffoldNewProject(title.trim(), undefined, "Chapters", globalSettings);
-        await mountProject(root, svc, title.trim());
+        await svc.scaffoldNewProject(title, undefined, "Chapters", globalSettings);
+        await mountProject(root, svc, title);
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : String(err));
       }
@@ -433,13 +439,13 @@ export function App() {
     const id = `demo://${Date.now()}`;
     const adapter = new MemoryStorageAdapter(id);
     const svc = new ProjectService(adapter);
-    await svc.scaffoldNewProject(title.trim(), undefined, "Chapters", globalSettings);
-    demoProjectsRef.current[id] = { name: title.trim(), path: id, adapter };
+    await svc.scaffoldNewProject(title, undefined, "Chapters", globalSettings);
+    demoProjectsRef.current[id] = { name: title, path: id, adapter };
     setRecentProjects((prev) => [
-      { id, name: title.trim(), path: id, lastOpenedMs: Date.now() },
+      { id, name: title, path: id, lastOpenedMs: Date.now() },
       ...prev,
     ]);
-    await mountProject(id, svc, title.trim());
+    await mountProject(id, svc, title);
   };
 
   const handleSelectProject = async (path: string) => {
@@ -845,6 +851,12 @@ export function App() {
             </span>
           </div>
         </div>
+        {showNewProject && (
+          <NewProjectModal
+            onCreate={(title) => void handleConfirmCreateProject(title)}
+            onClose={() => setShowNewProject(false)}
+          />
+        )}
         {missingProjectModal}
       </div>
     );
@@ -1181,6 +1193,13 @@ export function App() {
           isDesktop={isDesktop}
           onFlushPendingSave={flushPendingSave}
           onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showNewProject && (
+        <NewProjectModal
+          onCreate={(title) => void handleConfirmCreateProject(title)}
+          onClose={() => setShowNewProject(false)}
         />
       )}
 
