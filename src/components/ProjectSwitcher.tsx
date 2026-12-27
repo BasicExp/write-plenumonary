@@ -5,8 +5,9 @@ import type { RecentProject } from "../lib/project/recentProjects";
 interface ProjectSwitcherProps {
   currentTitle: string;
   currentPath: string;
+  currentDisplayPath?: string;
   recentProjects: RecentProject[];
-  isDesktop: boolean;
+  canOpenFolder: boolean;
   onOpenFolder: () => void;
   onCreateProject: () => void;
   onExportProject: () => void;
@@ -14,7 +15,8 @@ interface ProjectSwitcherProps {
   onForgetProject: (path: string) => void;
 }
 
-function formatDisplayPath(path: string): string {
+function formatDisplayPath(path: string, displayPath?: string): string {
+  if (displayPath) return displayPath;
   if (path.startsWith("\\\\?\\UNC\\")) {
     return `\\\\${path.slice(8)}`;
   }
@@ -27,8 +29,9 @@ function formatDisplayPath(path: string): string {
 export function ProjectSwitcher({
   currentTitle,
   currentPath,
+  currentDisplayPath,
   recentProjects,
-  isDesktop,
+  canOpenFolder,
   onOpenFolder,
   onCreateProject,
   onExportProject,
@@ -75,9 +78,9 @@ export function ProjectSwitcher({
             <div className="text-sm font-semibold text-stone-900 truncate">{currentTitle}</div>
             <div
               className="text-[11px] text-stone-500 truncate"
-              title={formatDisplayPath(currentPath)}
+              title={formatDisplayPath(currentPath, currentDisplayPath)}
             >
-              {formatDisplayPath(currentPath)}
+              {formatDisplayPath(currentPath, currentDisplayPath)}
             </div>
           </div>
         </div>
@@ -111,7 +114,7 @@ export function ProjectSwitcher({
                     >
                       <div className="truncate">{proj.name}</div>
                       <div className="text-[11px] text-stone-400 truncate font-normal">
-                        {formatDisplayPath(proj.path)}
+                        {formatDisplayPath(proj.path, proj.displayPath)}
                       </div>
                     </button>
 
@@ -137,7 +140,7 @@ export function ProjectSwitcher({
             </div>
           )}
 
-          {isDesktop && (
+          {canOpenFolder && (
             <button
               type="button"
               onClick={() => {
@@ -204,9 +207,9 @@ export function ProjectSwitcher({
               </p>
               <div
                 className="text-[11px] text-stone-400 font-mono truncate pt-0.5"
-                title={formatDisplayPath(pendingForget.path)}
+                title={formatDisplayPath(pendingForget.path, pendingForget.displayPath)}
               >
-                {formatDisplayPath(pendingForget.path)}
+                {formatDisplayPath(pendingForget.path, pendingForget.displayPath)}
               </div>
             </div>
 

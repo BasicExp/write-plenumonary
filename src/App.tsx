@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Cloud, FolderOpen, FolderPlus, Lock, RotateCcw, Unlock } from "lucide-react";
+import { Cloud, Download, FolderOpen, FolderPlus, Lock, Play, RefreshCw, RotateCcw, Unlock } from "lucide-react";
 import { TiptapEditor } from "./lib/editor/TiptapEditor";
 import {
   CelebrationOverlay,
@@ -22,13 +22,14 @@ import { StatusBar, type SaveStatus } from "./components/StatusBar";
 import { formatDraftDisplayLabel } from "./lib/project/autoDrafting";
 import {
   createBrowserDemoProjects,
+  isDemoPath,
   loadRecentProjects,
   removeRecentProject,
   replaceRecentProjectPath,
   saveRecentProject,
   type RecentProject,
 } from "./lib/project/recentProjects";
-import { resolveIsDemoMode, setDevDemoModeOverride } from "./lib/env";
+import { DOWNLOAD_URL, isFileSystemAccessSupported } from "./lib/env";
 import {
   loadGlobalSettings,
   readAttachedGlobalSettingsFile,
@@ -53,27 +54,38 @@ import {
 } from "./lib/project/wordGroups";
 import { countWords } from "./lib/project/wordCount";
 import { isTauriRuntime, LocalFilesystemAdapter } from "./lib/storage/localAdapter";
-import { MemoryStorageAdapter } from "./lib/storage/memoryAdapter";
+import { FileSystemAccessAdapter } from "./lib/storage/fsaAdapter";
+import {
+  createFsaProjectId,
+  deleteDirectoryHandle,
+  getDirectoryHandle,
+  isFsaPath,
+  queryHandlePermission,
+  requestHandlePermission,
+  saveDirectoryHandle,
+  verifyDirectoryHandleExists,
+} from "./lib/storage/handleStore";
+import { LocalStorageAdapter } from "./lib/storage/localStorageAdapter";
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
 export function App() {
   const isDesktop = useMemo(() => isTauriRuntime(), []);
+  const canUseFsa = useMemo(() => !isDesktop && isFileSystemAccessSupported(), [isDesktop]);
+  const canOpenFolder = isDesktop || canUseFsa;
   const demoProjectsRef = useRef(createBrowserDemoProjects());
 
   const [service, setService] = useState<ProjectService | null>(null);
   const [projectPath, setProjectPath] = useState<string>("");
+  const [projectDisplayPath, setProjectDisplayPath] = useState<string | undefined>(undefined);
   const [projectIndex, setProjectIndex] = useState<ProjectIndex | null>(null);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() =>
-    isDesktop
-      ? loadRecentProjects()
-      : Object.values(demoProjectsRef.current).map((d) => ({
-          id: d.path,
-          name: d.name,
-          path: d.path,
-          lastOpenedMs: Date.now(),
-        }))
+    loadRecentProjects().filter((p) => (isDesktop ? !isFsaPath(p.path) : isFsaPath(p.path)))
   );
+  const [reconnectProject, setReconnectProject] = useState<{
+    recent: RecentProject;
+    handle: FileSystemDirectoryHandle;
+  } | null>(null);
 
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [loadedDraft, setLoadedDraft] = useState<LoadedDraft | null>(null);
@@ -95,7 +107,6 @@ export function App() {
     nonce: number;
     matchSubstring?: boolean;
   } | null>(null);
-  const [demoMode, setDemoMode] = useState<boolean>(() => resolveIsDemoMode());
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => loadGlobalSettings());
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
   const [missingProject, setMissingProject] = useState<RecentProject | null>(null);
@@ -117,6 +128,8 @@ export function App() {
   }, []);
 
   const isDirtyRef = useRef(false);
+  const saveStatusRef = useRef<SaveStatus>("saved");
+  saveStatusRef.current = saveStatus;
   const pendingSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestStateRef = useRef({
     service,
@@ -203,14 +216,21 @@ export function App() {
   );
 
   const mountProject = useCallback(
-    async (path: string, svc: ProjectService, fallbackTitle?: string) => {
+    async (
+      path: string,
+      svc: ProjectService,
+      fallbackTitle?: string,
+      displayPath?: string
+    ) => {
       await flushPendingSave();
       if (latestStateRef.current.service) {
         latestStateRef.current.service.resetSession();
       }
       setErrorBanner(null);
+      setReconnectProject(null);
       setService(svc);
       setProjectPath(path);
+      setProjectDisplayPath(displayPath);
 
       let idx = await svc.loadProject(fallbackTitle);
       if (idx.folders.length === 0) {
@@ -229,8 +249,16 @@ export function App() {
       setWordGroups(await loadWordGroups(svc.adapter));
       setActiveWordGroupId(null);
 
-      if (isDesktop) {
-        setRecentProjects(saveRecentProject({ id: path, name: idx.manifest.title, path }));
+      if (!isDemoPath(path)) {
+        const saved = saveRecentProject({
+          id: path,
+          name: idx.manifest.title,
+          path,
+          ...(displayPath ? { displayPath } : {}),
+        });
+        setRecentProjects(
+          saved.filter((p) => (isDesktop ? !isFsaPath(p.path) : isFsaPath(p.path)))
+        );
       }
 
       const firstSection = idx.folders.flatMap((f) => f.sections)[0];
@@ -243,20 +271,44 @@ export function App() {
         setEditorBody("");
       }
     },
-    [flushPendingSave, isDesktop, openSection]
+    [flushPendingSave, globalSettings, isDesktop, openSection]
   );
 
-  // Boot: load demo project in browser mode, or last recent project on desktop
+  // Boot: auto-open last remembered project on desktop or web (with one-click reconnect if needed);
+  // first-time visitors stay on the landing screen.
   useEffect(() => {
     if (!isDesktop) {
-      const firstDemo = Object.values(demoProjectsRef.current)[0];
-      if (firstDemo) {
-        void mountProject(firstDemo.path, new ProjectService(firstDemo.adapter), firstDemo.name);
-      }
+      if (!canUseFsa) return;
+      const webRecents = loadRecentProjects().filter((p) => isFsaPath(p.path));
+      if (webRecents.length === 0) return;
+
+      const last = webRecents[0];
+      void getDirectoryHandle(last.path)
+        .then(async (handle) => {
+          if (!handle) {
+            setMissingProject(last);
+            return;
+          }
+          const perm = await queryHandlePermission(handle, "readwrite");
+          if (perm === "granted") {
+            const exists = await verifyDirectoryHandleExists(handle);
+            if (!exists) {
+              setMissingProject(last);
+              return;
+            }
+            const adapter = new FileSystemAccessAdapter(last.path, handle);
+            await mountProject(last.path, new ProjectService(adapter), last.name, last.displayPath);
+          } else {
+            setReconnectProject({ recent: last, handle });
+          }
+        })
+        .catch(() => {
+          setMissingProject(last);
+        });
       return;
     }
 
-    const recents = loadRecentProjects();
+    const recents = loadRecentProjects().filter((p) => !isFsaPath(p.path));
     if (recents.length > 0) {
       const last = recents[0];
       void LocalFilesystemAdapter.openProject(last.path)
@@ -340,16 +392,30 @@ export function App() {
     };
   }, [service, openSection, refreshIndex]);
 
-  // Flush autosave on window blur / unload
+  // Flush autosave on window blur / tab hide and guard against losing dirty edits on unload
   useEffect(() => {
     const handleBlur = () => {
       void flushPendingSave();
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        void flushPendingSave();
+      }
+    };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      void flushPendingSave();
+      if (isDirtyRef.current || saveStatusRef.current === "saving") {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
     window.addEventListener("blur", handleBlur);
-    window.addEventListener("beforeunload", handleBlur);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
       window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("beforeunload", handleBlur);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, [flushPendingSave]);
 
@@ -388,16 +454,77 @@ export function App() {
   );
 
   const handleOpenFolder = async () => {
-    if (!isDesktop) return;
-    const selected = await openDialog({ directory: true, multiple: false, title: "Open Project Folder" });
-    if (typeof selected === "string" && selected) {
-      try {
-        const { root, adapter } = await LocalFilesystemAdapter.openProject(selected);
-        const folderName = root.split(/[\\/]/).filter(Boolean).pop() || "Untitled Project";
-        await mountProject(root, new ProjectService(adapter), folderName);
-      } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : String(err));
+    if (isDesktop) {
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        title: "Open Project Folder",
+      });
+      if (typeof selected === "string" && selected) {
+        try {
+          const { root, adapter } = await LocalFilesystemAdapter.openProject(selected);
+          const folderName = root.split(/[\\/]/).filter(Boolean).pop() || "Untitled Project";
+          await mountProject(root, new ProjectService(adapter), folderName);
+        } catch (err) {
+          setErrorBanner(err instanceof Error ? err.message : String(err));
+        }
       }
+      return;
+    }
+
+    if (!canUseFsa || typeof window.showDirectoryPicker !== "function") {
+      setErrorBanner(
+        "Opening folders directly in the browser requires Chrome, Edge, Brave, or Arc on desktop."
+      );
+      return;
+    }
+
+    try {
+      const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+      const id = createFsaProjectId();
+      const displayPath = `Browser Folder · ${handle.name}`;
+      await saveDirectoryHandle(id, handle);
+      const adapter = new FileSystemAccessAdapter(id, handle);
+      await mountProject(id, new ProjectService(adapter), handle.name, displayPath);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleTryDemo = async () => {
+    const firstDemo = Object.values(demoProjectsRef.current)[0];
+    if (firstDemo) {
+      await mountProject(
+        firstDemo.path,
+        new ProjectService(firstDemo.adapter),
+        firstDemo.name,
+        firstDemo.displayPath
+      );
+    }
+  };
+
+  const handleReconnectProject = async () => {
+    if (!reconnectProject) return;
+    const { recent, handle } = reconnectProject;
+    try {
+      const perm = await requestHandlePermission(handle, "readwrite");
+      if (perm !== "granted") return;
+      const exists = await verifyDirectoryHandleExists(handle);
+      if (!exists) {
+        setReconnectProject(null);
+        setMissingProject(recent);
+        return;
+      }
+      const adapter = new FileSystemAccessAdapter(recent.path, handle);
+      await mountProject(recent.path, new ProjectService(adapter), recent.name, recent.displayPath);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "NotFoundError") {
+        setReconnectProject(null);
+        setMissingProject(recent);
+        return;
+      }
+      setErrorBanner(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -435,24 +562,75 @@ export function App() {
       return;
     }
 
-    // Browser demo mode: create a new in-memory project and switch to it
+    if (canUseFsa && typeof window.showDirectoryPicker === "function") {
+      try {
+        const parentHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        const slug = title.replace(/[<>:"/\\|?*]/g, "-").trim() || "Untitled Project";
+        const projectDirHandle = await parentHandle.getDirectoryHandle(slug, { create: true });
+        const id = createFsaProjectId();
+        const displayPath = `Browser Folder · ${projectDirHandle.name}`;
+        await saveDirectoryHandle(id, projectDirHandle);
+        const adapter = new FileSystemAccessAdapter(id, projectDirHandle);
+        const svc = new ProjectService(adapter);
+        await svc.scaffoldNewProject(title, undefined, "Chapters", globalSettings);
+        await mountProject(id, svc, title, displayPath);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setErrorBanner(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+
+    // Fallback when File System Access is unavailable: create a localStorage demo project
     const id = `demo://${Date.now()}`;
-    const adapter = new MemoryStorageAdapter(id);
+    const displayPath = "Demo · Browser Storage";
+    const adapter = new LocalStorageAdapter(id);
     const svc = new ProjectService(adapter);
     await svc.scaffoldNewProject(title, undefined, "Chapters", globalSettings);
-    demoProjectsRef.current[id] = { name: title, path: id, adapter };
-    setRecentProjects((prev) => [
-      { id, name: title, path: id, lastOpenedMs: Date.now() },
-      ...prev,
-    ]);
-    await mountProject(id, svc, title);
+    demoProjectsRef.current[id] = { name: title, path: id, displayPath, adapter };
+    await mountProject(id, svc, title, displayPath);
   };
 
   const handleSelectProject = async (path: string) => {
-    if (!isDesktop) {
+    if (isDemoPath(path)) {
       const demo = demoProjectsRef.current[path];
       if (demo) {
-        await mountProject(demo.path, new ProjectService(demo.adapter), demo.name);
+        await mountProject(demo.path, new ProjectService(demo.adapter), demo.name, demo.displayPath);
+      }
+      return;
+    }
+
+    if (isFsaPath(path)) {
+      const recent = recentProjects.find((p) => p.path === path) ?? {
+        id: path,
+        name: "Browser Project",
+        path,
+        lastOpenedMs: Date.now(),
+      };
+      try {
+        const handle = await getDirectoryHandle(path);
+        if (!handle) {
+          setMissingProject(recent);
+          return;
+        }
+        let perm = await queryHandlePermission(handle, "readwrite");
+        if (perm !== "granted") {
+          perm = await requestHandlePermission(handle, "readwrite");
+        }
+        if (perm !== "granted") return;
+        const exists = await verifyDirectoryHandleExists(handle);
+        if (!exists) {
+          setMissingProject(recent);
+          return;
+        }
+        const adapter = new FileSystemAccessAdapter(path, handle);
+        await mountProject(path, new ProjectService(adapter), recent.name, recent.displayPath);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "NotFoundError") {
+          setMissingProject(recent);
+          return;
+        }
+        setErrorBanner(err instanceof Error ? err.message : String(err));
       }
       return;
     }
@@ -478,33 +656,72 @@ export function App() {
   };
 
   const handleLocateMovedProject = async () => {
-    if (!isDesktop || !missingProject) return;
+    if (!missingProject) return;
     const oldProj = missingProject;
-    const selected = await openDialog({
-      directory: true,
-      multiple: false,
-      title: `Locate "${oldProj.name}" folder`,
-    });
-    if (typeof selected !== "string" || !selected) return;
 
+    if (isDesktop) {
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        title: `Locate "${oldProj.name}" folder`,
+      });
+      if (typeof selected !== "string" || !selected) return;
+
+      try {
+        const { root, adapter } = await LocalFilesystemAdapter.openProject(selected);
+        const svc = new ProjectService(adapter);
+        const idx = await svc.loadProject(oldProj.name);
+        setRecentProjects(
+          replaceRecentProjectPath(oldProj.path, root, idx.manifest.title).filter(
+            (p) => !isFsaPath(p.path)
+          )
+        );
+        setMissingProject(null);
+        await mountProject(root, svc, idx.manifest.title);
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+
+    if (!canUseFsa || typeof window.showDirectoryPicker !== "function") return;
     try {
-      const { root, adapter } = await LocalFilesystemAdapter.openProject(selected);
+      const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+      const newId = createFsaProjectId();
+      const displayPath = `Browser Folder · ${handle.name}`;
+      await saveDirectoryHandle(newId, handle);
+      if (isFsaPath(oldProj.path)) {
+        await deleteDirectoryHandle(oldProj.path);
+      }
+      const adapter = new FileSystemAccessAdapter(newId, handle);
       const svc = new ProjectService(adapter);
       const idx = await svc.loadProject(oldProj.name);
-      setRecentProjects(replaceRecentProjectPath(oldProj.path, root, idx.manifest.title));
+      setRecentProjects(
+        replaceRecentProjectPath(oldProj.path, newId, idx.manifest.title, displayPath).filter((p) =>
+          isFsaPath(p.path)
+        )
+      );
       setMissingProject(null);
-      await mountProject(root, svc, idx.manifest.title);
+      await mountProject(newId, svc, idx.manifest.title, displayPath);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setErrorBanner(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleForgetProject = async (path: string) => {
-    if (isDesktop) {
-      setRecentProjects(removeRecentProject(path));
-    } else {
+    if (isDemoPath(path)) {
+      LocalStorageAdapter.clearPersisted(path);
       delete demoProjectsRef.current[path];
-      setRecentProjects((prev) => prev.filter((p) => p.path !== path));
+    } else {
+      if (isFsaPath(path)) {
+        await deleteDirectoryHandle(path);
+      }
+      if (reconnectProject?.recent.path === path) {
+        setReconnectProject(null);
+      }
+      const next = removeRecentProject(path);
+      setRecentProjects(next.filter((p) => (isDesktop ? !isFsaPath(p.path) : isFsaPath(p.path))));
     }
 
     if (path === projectPath) {
@@ -516,6 +733,7 @@ export function App() {
       setService(null);
       setProjectIndex(null);
       setProjectPath("");
+      setProjectDisplayPath(undefined);
       setActiveSectionId(null);
       setLoadedDraft(null);
       setFrontmatter({});
@@ -531,14 +749,6 @@ export function App() {
     };
     await service.saveManifest(nextManifest);
     setProjectIndex({ ...projectIndex, manifest: nextManifest });
-  };
-
-  const handleToggleDemoMode = () => {
-    setDemoMode((prev) => {
-      const next = !prev;
-      setDevDemoModeOverride(next);
-      return next;
-    });
   };
 
   const handleSaveGlobalSettings = (next: GlobalSettings) => {
@@ -589,8 +799,13 @@ export function App() {
     setRecentProjects((prev) =>
       prev.map((p) => (p.path === projectPath ? { ...p, name: nextManifest.title } : p))
     );
-    if (isDesktop) {
-      saveRecentProject({ id: projectPath, name: nextManifest.title, path: projectPath });
+    if (!isDemoPath(projectPath)) {
+      saveRecentProject({
+        id: projectPath,
+        name: nextManifest.title,
+        path: projectPath,
+        ...(projectDisplayPath ? { displayPath: projectDisplayPath } : {}),
+      });
     }
   };
 
@@ -755,9 +970,9 @@ export function App() {
           </p>
           <div
             className="text-[11px] text-stone-400 font-mono truncate pt-0.5"
-            title={missingProject.path}
+            title={missingProject.displayPath ?? missingProject.path}
           >
-            Last seen: {missingProject.path}
+            Last seen: {missingProject.displayPath ?? missingProject.path}
           </div>
         </div>
 
@@ -795,6 +1010,18 @@ export function App() {
     </div>
   );
 
+  const switcherProjects = useMemo<RecentProject[]>(() => {
+    if (!isDemoPath(projectPath)) return recentProjects;
+    const demos: RecentProject[] = Object.values(demoProjectsRef.current).map((d) => ({
+      id: d.path,
+      name: d.name,
+      path: d.path,
+      displayPath: d.displayPath,
+      lastOpenedMs: 0,
+    }));
+    return [...demos, ...recentProjects];
+  }, [projectPath, recentProjects]);
+
   // Welcome screen when no project is mounted yet
   if (!service || !projectIndex) {
     return (
@@ -822,25 +1049,86 @@ export function App() {
               No subscription, just writing.
             </p>
           </div>
-          <div className="flex flex-col gap-2.5">
-            {isDesktop && (
+
+          {errorBanner && (
+            <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800 flex items-center justify-between gap-2 text-left">
+              <span>{errorBanner}</span>
               <button
                 type="button"
-                onClick={handleOpenFolder}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-900 text-white text-sm font-medium hover:bg-stone-800"
+                onClick={() => setErrorBanner(null)}
+                className="underline font-medium shrink-0"
               >
-                <FolderOpen className="w-4 h-4" />
-                <span>Open Project Folder</span>
+                Dismiss
               </button>
-            )}
+            </div>
+          )}
+
+          {reconnectProject && (
+            <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200/90 space-y-2.5 text-left">
+              <div className="text-xs text-amber-950">
+                <div className="font-semibold truncate">Resume “{reconnectProject.recent.name}”</div>
+                <div className="text-[11px] text-amber-800/90 mt-0.5">
+                  Click to grant folder access and pick up right where you left off.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleReconnectProject()}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reconnect Folder</span>
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleOpenFolder()}
+              disabled={!canOpenFolder}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span>Open Project Folder</span>
+            </button>
             <button
               type="button"
               onClick={handleCreateProject}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-stone-300 text-stone-800 text-sm font-medium hover:bg-stone-50"
+              disabled={!canOpenFolder}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-stone-300 text-stone-800 text-sm font-medium hover:bg-stone-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
               <FolderPlus className="w-4 h-4" />
               <span>Create New Project</span>
             </button>
+
+            {!isDesktop && !canUseFsa && (
+              <p className="text-[11px] text-stone-500 leading-relaxed px-1">
+                Opening folders directly in the browser requires Chrome, Edge, Brave, or Arc on
+                desktop.
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleTryDemo()}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-100 border border-stone-200 text-stone-700 text-sm font-medium hover:bg-stone-200/70 transition-colors"
+            >
+              <Play className="w-4 h-4" />
+              <span>Try Demo</span>
+            </button>
+
+            {!isDesktop && (
+              <a
+                href={DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-amber-800 hover:bg-amber-50 text-xs font-medium transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Desktop App</span>
+              </a>
+            )}
           </div>
           <div className="pt-4 border-t border-stone-100 flex items-start gap-2 text-left text-xs text-stone-500 leading-relaxed">
             <Cloud className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
@@ -865,10 +1153,17 @@ export function App() {
   const isViewingHistorical = Boolean(loadedDraft && !loadedDraft.isLatest);
   const isFinished = normalizeSectionStatus(frontmatter.status) === "finished";
   const isEditorLocked = isViewingHistorical || isFinished;
+  const isDemoProject = isDemoPath(projectPath);
 
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
-      {demoMode && <DemoBanner />}
+      {isDemoProject && (
+        <DemoBanner
+          isDesktop={isDesktop}
+          canChooseFolder={canOpenFolder}
+          onChooseFolder={() => void handleOpenFolder()}
+        />
+      )}
       <UpdateBanner isDesktop={isDesktop} />
 
       {errorBanner && (
@@ -890,9 +1185,10 @@ export function App() {
             <ProjectSwitcher
               currentTitle={projectIndex.manifest.title}
               currentPath={projectPath}
-              recentProjects={recentProjects}
-              isDesktop={isDesktop}
-              onOpenFolder={handleOpenFolder}
+              currentDisplayPath={projectDisplayPath}
+              recentProjects={switcherProjects}
+              canOpenFolder={canOpenFolder}
+              onOpenFolder={() => void handleOpenFolder()}
               onCreateProject={handleCreateProject}
               onExportProject={() => setShowExport(true)}
               onSelectProject={handleSelectProject}
@@ -1163,8 +1459,6 @@ export function App() {
         hasForkedInSession={
           activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
         }
-        demoMode={demoMode}
-        onToggleDemoMode={handleToggleDemoMode}
         showSidebar={showSidebar}
         showInspector={showInspector}
         onToggleSidebar={() => setShowSidebar((v) => !v)}
@@ -1175,7 +1469,7 @@ export function App() {
       {showSettings && (
         <SettingsModal
           manifest={projectIndex.manifest}
-          projectPath={projectPath}
+          projectPath={projectDisplayPath ?? projectPath}
           globalSettings={globalSettings}
           isDesktop={isDesktop}
           onAttachGlobalFile={() => void handleAttachGlobalFile()}
