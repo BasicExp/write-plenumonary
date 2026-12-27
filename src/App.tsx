@@ -1079,6 +1079,18 @@ export function App() {
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Reconnect Folder</span>
               </button>
+              <p className="text-[11px] text-amber-900/80 leading-relaxed">
+                Browsers require re-confirming folder access between sessions. The{" "}
+                <a
+                  href={DOWNLOAD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline decoration-amber-700/50 underline-offset-2 hover:text-amber-950"
+                >
+                  free Desktop App
+                </a>{" "}
+                opens your projects directly without repeated permission checks.
+              </p>
             </div>
           )}
 
@@ -1459,6 +1471,7 @@ export function App() {
         hasForkedInSession={
           activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
         }
+        isDesktop={isDesktop}
         showSidebar={showSidebar}
         showInspector={showInspector}
         onToggleSidebar={() => setShowSidebar((v) => !v)}

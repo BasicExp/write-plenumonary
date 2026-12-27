@@ -8,7 +8,9 @@ import {
   AlertTriangle,
   FileText,
   BookOpen,
+  Download,
 } from "lucide-react";
+import { DOWNLOAD_URL } from "../lib/env";
 import { formatWordCount } from "../lib/project/wordCount";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict";
@@ -21,6 +23,7 @@ interface StatusBarProps {
   projectWordCountGoal?: number;
   autoDraftingEnabled: boolean;
   hasForkedInSession?: boolean;
+  isDesktop?: boolean;
   showSidebar: boolean;
   showInspector: boolean;
   onToggleSidebar: () => void;
@@ -153,6 +156,7 @@ export function StatusBar({
   projectWordCountGoal,
   autoDraftingEnabled,
   hasForkedInSession = false,
+  isDesktop = false,
   showSidebar,
   showInspector,
   onToggleSidebar,
@@ -202,6 +206,22 @@ export function StatusBar({
             </>
           )}
         </div>
+
+        {!isDesktop && (
+          <>
+            <div className="w-px h-3.5 bg-stone-300/80 mx-0.5" />
+            <a
+              href={DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Download the free native Desktop App (no repeated browser permission prompts)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-600 text-white hover:bg-amber-700 shadow-xs text-[11px] font-medium transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3 h-3 shrink-0" />
+              <span>Download Desktop App</span>
+            </a>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
