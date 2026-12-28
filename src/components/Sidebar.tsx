@@ -43,6 +43,7 @@ interface SidebarProps {
   onDeleteWordGroup: (group: WordGroup) => void;
   onSearchSectionContent?: (query: string) => Promise<Record<string, SectionContentMatch[]>>;
   onSelectContentMatch?: (sectionId: string, query: string, occurrenceIndex: number) => void;
+  focusSearchNonce?: number;
 }
 
 export function Sidebar({
@@ -62,6 +63,7 @@ export function Sidebar({
   onDeleteWordGroup,
   onSearchSectionContent,
   onSelectContentMatch,
+  focusSearchNonce = 0,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [foldersCollapsed, setFoldersCollapsed] = useState(false);
@@ -76,8 +78,18 @@ export function Sidebar({
   const [newWordGroupName, setNewWordGroupName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [contentMatches, setContentMatches] = useState<Record<string, SectionContentMatch[]>>({});
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const onSearchSectionContentRef = useRef(onSearchSectionContent);
   onSearchSectionContentRef.current = onSearchSectionContent;
+
+  useEffect(() => {
+    if (focusSearchNonce <= 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSearchNonce]);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -177,6 +189,7 @@ export function Sidebar({
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            ref={searchInputRef}
             type="text"
             aria-label="Search folders and word groups"
             value={searchQuery}

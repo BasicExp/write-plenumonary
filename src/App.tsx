@@ -97,6 +97,8 @@ export function App() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [showSidebar, setShowSidebar] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
+  const [typewriterMode, setTypewriterMode] = useState(false);
+  const [focusSearchNonce, setFocusSearchNonce] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
@@ -408,6 +410,25 @@ export function App() {
     };
   }, [service, openSection, refreshIndex]);
 
+  // Global Ctrl/Cmd+F shortcut to focus sidebar search, and Esc to exit Typewriter Mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        if (!latestStateRef.current.service || !latestStateRef.current.projectIndex) return;
+        e.preventDefault();
+        setTypewriterMode(false);
+        setShowSidebar(true);
+        setFocusSearchNonce((n) => n + 1);
+        return;
+      }
+      if (e.key === "Escape" && typewriterMode && !showSettings && !showExport && !showNewProject) {
+        setTypewriterMode(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [typewriterMode, showSettings, showExport, showNewProject]);
+
   // Flush autosave on window blur / tab hide and guard against losing dirty edits on unload
   useEffect(() => {
     const handleBlur = () => {
@@ -524,6 +545,7 @@ export function App() {
   const handleExitDemo = async () => {
     await flushPendingSave();
     service?.resetSession();
+    setTypewriterMode(false);
     setService(null);
     setProjectIndex(null);
     setProjectPath("");
@@ -1202,10 +1224,12 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
-      {isDemoProject && <DemoBanner onExitDemo={() => void handleExitDemo()} />}
-      <UpdateBanner isDesktop={isDesktop} />
+      {!typewriterMode && isDemoProject && (
+        <DemoBanner onExitDemo={() => void handleExitDemo()} />
+      )}
+      {!typewriterMode && <UpdateBanner isDesktop={isDesktop} />}
 
-      {errorBanner && (
+      {!typewriterMode && errorBanner && (
         <div className="bg-red-50 border-b border-red-200 px-4 py-2 text-xs text-red-800 flex items-center justify-between">
           <span>{errorBanner}</span>
           <button
@@ -1219,7 +1243,7 @@ export function App() {
       )}
 
       <div className="flex-1 flex min-h-0">
-        {showSidebar && (
+        {!typewriterMode && showSidebar && (
           <aside className="w-64 shrink-0 border-r border-stone-200 bg-stone-100/80 flex flex-col h-full">
             <ProjectSwitcher
               currentTitle={projectIndex.manifest.title}
@@ -1238,6 +1262,7 @@ export function App() {
               activeSectionId={activeSectionId}
               wordGroups={wordGroups.groups}
               activeWordGroupId={activeWordGroupId}
+              focusSearchNonce={focusSearchNonce}
               onSelectSection={(id) => {
                 setFocusMatch(null);
                 void openSection(service, id);
@@ -1438,6 +1463,7 @@ export function App() {
                     typeof frontmatter.fontSizePx === "number" ? frontmatter.fontSizePx : undefined
                   }
                   readOnly={isEditorLocked}
+                  typewriterMode={typewriterMode}
                   wordGroups={wordGroups.groups}
                   focusMatch={focusMatch}
                   onChange={handleEditorChange}
@@ -1445,6 +1471,7 @@ export function App() {
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
                   onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
                   onOpenSettings={() => setShowSettings(true)}
+                  onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
                   onOpenWordGroup={(groupId) => {
                     void flushPendingSave();
                     setActiveWordGroupId(groupId);
@@ -1459,7 +1486,8 @@ export function App() {
           )}
         </main>
 
-        {showInspector &&
+        {!typewriterMode &&
+          showInspector &&
           activeWordGroupId &&
           wordGroups.groups.some((g) => g.id === activeWordGroupId) && (
             <WordGroupInspector
@@ -1472,7 +1500,7 @@ export function App() {
             />
           )}
 
-        {showInspector && !activeWordGroupId && activeSectionId && loadedDraft && (
+        {!typewriterMode && showInspector && !activeWordGroupId && activeSectionId && loadedDraft && (
           <Inspector
             frontmatter={frontmatter}
             allDrafts={loadedDraft.allDrafts}
@@ -1486,25 +1514,27 @@ export function App() {
         )}
       </div>
 
-      <StatusBar
-        saveStatus={saveStatus}
-        sectionWordCount={sectionWordCount}
-        sectionWordCountGoal={
-          typeof frontmatter.wordCountGoal === "number" ? frontmatter.wordCountGoal : undefined
-        }
-        projectWordCount={projectIndex.totalWordCount}
-        projectWordCountGoal={projectIndex.manifest.wordCountGoal}
-        autoDraftingEnabled={projectIndex.manifest.autoDrafting}
-        hasForkedInSession={
-          activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
-        }
-        isDesktop={isDesktop}
-        showSidebar={showSidebar}
-        showInspector={showInspector}
-        onToggleSidebar={() => setShowSidebar((v) => !v)}
-        onToggleInspector={() => setShowInspector((v) => !v)}
-        onToggleAutoDrafting={() => void handleToggleAutoDrafting()}
-      />
+      {!typewriterMode && (
+        <StatusBar
+          saveStatus={saveStatus}
+          sectionWordCount={sectionWordCount}
+          sectionWordCountGoal={
+            typeof frontmatter.wordCountGoal === "number" ? frontmatter.wordCountGoal : undefined
+          }
+          projectWordCount={projectIndex.totalWordCount}
+          projectWordCountGoal={projectIndex.manifest.wordCountGoal}
+          autoDraftingEnabled={projectIndex.manifest.autoDrafting}
+          hasForkedInSession={
+            activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
+          }
+          isDesktop={isDesktop}
+          showSidebar={showSidebar}
+          showInspector={showInspector}
+          onToggleSidebar={() => setShowSidebar((v) => !v)}
+          onToggleInspector={() => setShowInspector((v) => !v)}
+          onToggleAutoDrafting={() => void handleToggleAutoDrafting()}
+        />
+      )}
 
       {showSettings && (
         <SettingsModal
