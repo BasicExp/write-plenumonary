@@ -200,6 +200,7 @@ export function TiptapEditor({
 }: TiptapEditorProps) {
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
+  const lastMarkdownRef = useRef<string>(markdown);
   const contentContainerRef = useRef<HTMLDivElement>(null);
   const [autoPageBreaks, setAutoPageBreaks] = useState<Array<{ y: number; pageNumber: number }>>([]);
   const subheadingRef = useRef<HTMLInputElement>(null);
@@ -242,6 +243,12 @@ export function TiptapEditor({
     ],
     content: markdown,
     editable: !readOnly,
+    onCreate: ({ editor: instance }) => {
+      const mdStorage = instance.storage.markdown as { getMarkdown: () => string } | undefined;
+      if (mdStorage) {
+        lastMarkdownRef.current = mdStorage.getMarkdown();
+      }
+    },
     onSelectionUpdate: () => {
       setSelectionTick((t) => t + 1);
     },
@@ -251,6 +258,8 @@ export function TiptapEditor({
       setOpenChipPopoverGroupId(null);
       const mdStorage = instance.storage.markdown as { getMarkdown: () => string } | undefined;
       const nextMd = mdStorage ? mdStorage.getMarkdown() : instance.getText();
+      if (nextMd === lastMarkdownRef.current) return;
+      lastMarkdownRef.current = nextMd;
       onChangeRef.current(nextMd);
     },
   });
@@ -266,6 +275,8 @@ export function TiptapEditor({
       lastDocKey.current = documentKey;
       isApplyingExternal.current = true;
       editor.commands.setContent(markdown, false);
+      const mdStorage = editor.storage.markdown as { getMarkdown: () => string } | undefined;
+      lastMarkdownRef.current = mdStorage ? mdStorage.getMarkdown() : markdown;
       isApplyingExternal.current = false;
       setRevealSubheading(false);
     }

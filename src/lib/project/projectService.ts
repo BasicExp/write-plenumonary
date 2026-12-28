@@ -138,6 +138,9 @@ export class ProjectService {
       serializeDraftDocument({ title: "Brain Storming", status: "draft" }, "")
     );
 
+    this.autoDrafting.bindSessionDraft(`${chaptersFolder}/${chapterSlug}`, draftFile);
+    this.autoDrafting.bindSessionDraft(`${notesFolder}/${notesSlug}`, draftFile);
+
     return this.loadProject(title);
   }
 

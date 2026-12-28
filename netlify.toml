@@ -1,11 +1,10 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
 [build]
-  command = "npm run build:demo"
+  command = "npm run build"
   publish = "dist"
 
 [build.environment]
-  VITE_DEMO_MODE = "true"
   VITE_DOWNLOAD_URL = "https://github.com/BasicExp/write-plenumonary/releases/latest"
 
 [[redirects]]

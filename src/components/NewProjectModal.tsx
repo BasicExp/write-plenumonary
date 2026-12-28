@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import { FolderPlus, X } from "lucide-react";
 
 interface NewProjectModalProps {
+  canChooseFolder?: boolean;
   onCreate: (title: string) => void;
   onClose: () => void;
 }
 
-export function NewProjectModal({ onCreate, onClose }: NewProjectModalProps) {
+export function NewProjectModal({
+  canChooseFolder = true,
+  onCreate,
+  onClose,
+}: NewProjectModalProps) {
   const [title, setTitle] = useState("");
 
   useEffect(() => {
@@ -71,6 +76,15 @@ export function NewProjectModal({ onCreate, onClose }: NewProjectModalProps) {
               placeholder="e.g. The Fog at Harbor's Edge"
               className="w-full px-3 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:border-amber-500 outline-none placeholder:text-stone-400"
             />
+            {canChooseFolder && (
+              <p className="text-[11px] text-stone-500 leading-relaxed pt-0.5">
+                Next, you’ll choose where to save this project. A new folder named{" "}
+                <strong className="text-stone-700">
+                  {title.trim().replace(/[<>:"/\\|?*]/g, "-").trim() || "your project title"}
+                </strong>{" "}
+                will be created automatically inside the folder you select.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">

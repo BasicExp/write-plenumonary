@@ -1,21 +1,33 @@
-import { MemoryStorageAdapter } from "../storage/memoryAdapter";
+import { LocalStorageAdapter } from "../storage/localStorageAdapter";
 
 export interface RecentProject {
   id: string;
   name: string;
   path: string;
+  /** Optional human-readable location label (used for browser FSA handles like `fsa://<uuid>`). */
+  displayPath?: string;
   lastOpenedMs: number;
+}
+
+export function isDemoPath(path: string): boolean {
+  return path.startsWith("demo://");
 }
 
 const RECENT_KEY = "plenumonary.recentProjects.v1";
 
+function isUriPath(path: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(path);
+}
+
 function stripVerbatimPrefix(path: string): string {
+  if (isUriPath(path)) return path;
   if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
   if (path.startsWith("\\\\?\\")) return path.slice(4);
   return path;
 }
 
 function projectDedupeKey(path: string): string {
+  if (isUriPath(path)) return path;
   const clean = stripVerbatimPrefix(path).replace(/[\\/]+$/, "");
   return /^[A-Za-z]:\\/.test(clean) ? clean.toLowerCase() : clean;
 }
@@ -85,7 +97,8 @@ export function removeRecentProject(path: string): RecentProject[] {
 export function replaceRecentProjectPath(
   oldPath: string,
   newPath: string,
-  name: string
+  name: string,
+  displayPath?: string
 ): RecentProject[] {
   const cleanNew = stripVerbatimPrefix(newPath);
   const oldKey = projectDedupeKey(oldPath);
@@ -95,7 +108,13 @@ export function replaceRecentProjectPath(
     return key !== oldKey && key !== newKey;
   });
   const next: RecentProject[] = [
-    { id: cleanNew, name, path: cleanNew, lastOpenedMs: Date.now() },
+    {
+      id: cleanNew,
+      name,
+      path: cleanNew,
+      ...(displayPath ? { displayPath } : {}),
+      lastOpenedMs: Date.now(),
+    },
     ...remaining,
   ].slice(0, 10);
   if (typeof window !== "undefined") {
@@ -110,13 +129,14 @@ export function replaceRecentProjectPath(
 
 export function createBrowserDemoProjects(): Record<
   string,
-  { name: string; path: string; adapter: MemoryStorageAdapter }
+  { name: string; path: string; displayPath: string; adapter: LocalStorageAdapter }
 > {
   return {
     "demo://harbor-novel": {
       name: "The Fog at Harbor's Edge",
       path: "demo://harbor-novel",
-      adapter: new MemoryStorageAdapter("demo://harbor-novel", {
+      displayPath: "Demo · Browser Storage",
+      adapter: new LocalStorageAdapter("demo://harbor-novel", {
         "project.yaml": [
           "schemaVersion: 1",
           "title: The Fog at Harbor's Edge",
@@ -202,7 +222,8 @@ export function createBrowserDemoProjects(): Record<
     "demo://short-stories": {
       name: "Collected Short Fiction",
       path: "demo://short-stories",
-      adapter: new MemoryStorageAdapter("demo://short-stories", {
+      displayPath: "Demo · Browser Storage",
+      adapter: new LocalStorageAdapter("demo://short-stories", {
         "project.yaml": [
           "schemaVersion: 1",
           "title: Collected Short Fiction",
