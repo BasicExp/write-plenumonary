@@ -40,11 +40,13 @@ import {
 import {
   DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
+  DEFAULT_TYPOGRAPHY,
   normalizeSectionStatus,
   serializeDraftDocument,
   type DraftFrontmatter,
   type ProjectManifest,
 } from "./lib/project/projectSchema";
+import { estimatePageCount } from "./lib/project/pageEstimate";
 import { ProjectService, type LoadedDraft, type ProjectIndex } from "./lib/project/projectService";
 import {
   createEmptyWordGroupsFile,
@@ -964,6 +966,33 @@ export function App() {
     typeof frontmatter.wordCountGoal === "number" && frontmatter.wordCountGoal > 0
       ? frontmatter.wordCountGoal
       : undefined;
+  const activePageSize = projectIndex?.manifest.pageSize ?? DEFAULT_PAGE_SIZE;
+  const activeTypography = projectIndex?.manifest.typography ?? DEFAULT_TYPOGRAPHY;
+  const pageEstimate = useMemo(() => {
+    if (!activeSectionId || !loadedDraft) return null;
+    const bodyFontFamily =
+      typeof frontmatter.fontFamily === "string" && frontmatter.fontFamily
+        ? frontmatter.fontFamily
+        : activeTypography.body.fontFamily;
+    const bodyFontSizePx =
+      typeof frontmatter.fontSizePx === "number" && frontmatter.fontSizePx > 0
+        ? frontmatter.fontSizePx
+        : activeTypography.body.fontSizePx;
+    return estimatePageCount({
+      markdown: editorBody,
+      heading: typeof frontmatter.title === "string" ? frontmatter.title : "",
+      subheading: typeof frontmatter.subheading === "string" ? frontmatter.subheading : "",
+      pageSize: activePageSize,
+      bodyFontFamily,
+      bodyFontSizePx,
+      h1FontFamily: activeTypography.h1.fontFamily,
+      h1FontSizePx: activeTypography.h1.fontSizePx,
+      h2FontFamily: activeTypography.h2.fontFamily,
+      h2FontSizePx: activeTypography.h2.fontSizePx,
+      h3FontFamily: activeTypography.h3.fontFamily,
+      h3FontSizePx: activeTypography.h3.fontSizePx,
+    });
+  }, [activeSectionId, loadedDraft, editorBody, frontmatter, activePageSize, activeTypography]);
   const projectWordCount = projectIndex?.totalWordCount ?? 0;
   const projectWordCountGoal = projectIndex?.manifest.wordCountGoal;
 
@@ -1455,7 +1484,6 @@ export function App() {
                   heading={typeof frontmatter.title === "string" ? frontmatter.title : ""}
                   subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
                   tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
-                  pageSize={projectIndex.manifest.pageSize ?? DEFAULT_PAGE_SIZE}
                   typography={projectIndex.manifest.typography}
                   toolbar={projectIndex.manifest.toolbar}
                   fontFamilyOverride={
@@ -1472,7 +1500,6 @@ export function App() {
                   onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
                   onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
-                  onPageSizeChange={(pageSize) => void handleSaveSettings({ pageSize })}
                   onOpenSettings={() => setShowSettings(true)}
                   onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
                   onOpenWordGroup={(groupId) => {
@@ -1526,6 +1553,10 @@ export function App() {
           }
           projectWordCount={projectIndex.totalWordCount}
           projectWordCountGoal={projectIndex.manifest.wordCountGoal}
+          estimatedPageCount={!activeWordGroupId ? pageEstimate?.pages : undefined}
+          manualPageBreakCount={pageEstimate?.manualBreakCount ?? 0}
+          pageSize={activePageSize}
+          onChangePageSize={(nextPageSize) => void handleSaveSettings({ pageSize: nextPageSize })}
           autoDraftingEnabled={projectIndex.manifest.autoDrafting}
           hasForkedInSession={
             activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false

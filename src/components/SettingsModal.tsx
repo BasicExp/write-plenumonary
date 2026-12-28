@@ -74,7 +74,6 @@ const TOOLBAR_OPTIONS: { key: keyof EditorToolbarSettings; label: string }[] = [
   { key: "headings", label: "Headings (H1–H3)" },
   { key: "sceneBreak", label: "Scene Break" },
   { key: "pageBreak", label: "Page Break" },
-  { key: "pageSize", label: "Page Size" },
   { key: "bulletList", label: "Bullet List" },
   { key: "orderedList", label: "Numbered List" },
   { key: "blockquote", label: "Blockquote" },
@@ -628,10 +627,10 @@ export function SettingsModal({
                     htmlFor="page-size-select"
                     className="block text-xs font-semibold text-stone-800"
                   >
-                    Page Break Size
+                    Page Size
                   </label>
                   <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
-                    Paper size used for automatic page break guides in the editor.
+                    Paper size used for estimated page counts in the status bar.
                   </p>
                 </div>
                 <select

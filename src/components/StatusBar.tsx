@@ -7,10 +7,18 @@ import {
   Loader2,
   AlertTriangle,
   FileText,
+  Files,
   BookOpen,
   Download,
 } from "lucide-react";
 import { DOWNLOAD_URL } from "../lib/env";
+import {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_PRESETS,
+  getPageSizePreset,
+  normalizePageSize,
+  type PageSizeId,
+} from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict";
@@ -21,6 +29,10 @@ interface StatusBarProps {
   sectionWordCountGoal?: number;
   projectWordCount: number;
   projectWordCountGoal?: number;
+  estimatedPageCount?: number;
+  manualPageBreakCount?: number;
+  pageSize?: PageSizeId;
+  onChangePageSize?: (pageSize: PageSizeId) => void;
   autoDraftingEnabled: boolean;
   hasForkedInSession?: boolean;
   isDesktop?: boolean;
@@ -148,12 +160,127 @@ function WordCountPill({ label, icon, count, goal }: WordCountPillProps) {
   );
 }
 
+interface PageCountPillProps {
+  pages: number;
+  manualBreakCount: number;
+  pageSize: PageSizeId;
+  onChangePageSize?: (pageSize: PageSizeId) => void;
+}
+
+function PageCountPill({
+  pages,
+  manualBreakCount,
+  pageSize,
+  onChangePageSize,
+}: PageCountPillProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const preset = getPageSizePreset(pageSize);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`Estimated pages: ${pages} (${preset.label})`}
+        title="Estimated page count — click to change page size"
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tabular-nums transition-colors ${
+          open
+            ? "border-amber-400 bg-white text-stone-900"
+            : "border-stone-300/90 bg-white/80 text-stone-700 hover:border-stone-400"
+        }`}
+      >
+        <Files className="w-3 h-3 text-stone-500 shrink-0" />
+        <span>
+          ~{pages} {pages === 1 ? "pg" : "pgs"}
+        </span>
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Estimated page count"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-64 px-3.5 py-3 rounded-lg bg-white border border-stone-200 shadow-lg text-xs text-stone-600 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold text-stone-900">
+            <span className="inline-flex items-center gap-1.5">
+              <Files className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Estimated Pages</span>
+            </span>
+            <span className="tabular-nums text-stone-900">
+              ~{pages} {pages === 1 ? "page" : "pages"}
+            </span>
+          </div>
+
+          <p className="text-[11px] text-stone-500 leading-relaxed">
+            Approximate count for this section based on your font, text length, selected paper size,
+            and any inserted page breaks.
+          </p>
+
+          {manualBreakCount > 0 && (
+            <div className="text-[11px] text-stone-500">
+              Includes <strong>{manualBreakCount}</strong> manual page{" "}
+              {manualBreakCount === 1 ? "break" : "breaks"}.
+            </div>
+          )}
+
+          {onChangePageSize && (
+            <div className="pt-2 border-t border-stone-100 space-y-1">
+              <label
+                htmlFor="statusbar-page-size"
+                className="block text-[11px] font-medium text-stone-700"
+              >
+                Page Size
+              </label>
+              <select
+                id="statusbar-page-size"
+                value={normalizePageSize(pageSize)}
+                onChange={(e) => onChangePageSize(normalizePageSize(e.target.value))}
+                className="w-full px-2 py-1 text-xs bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none text-stone-800"
+              >
+                {PAGE_SIZE_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} ({p.dimensions})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StatusBar({
   saveStatus,
   sectionWordCount,
   sectionWordCountGoal,
   projectWordCount,
   projectWordCountGoal,
+  estimatedPageCount,
+  manualPageBreakCount = 0,
+  pageSize = DEFAULT_PAGE_SIZE,
+  onChangePageSize,
   autoDraftingEnabled,
   hasForkedInSession = false,
   isDesktop = false,
@@ -252,6 +379,14 @@ export function StatusBar({
           count={projectWordCount}
           goal={projectWordCountGoal}
         />
+        {typeof estimatedPageCount === "number" && (
+          <PageCountPill
+            pages={estimatedPageCount}
+            manualBreakCount={manualPageBreakCount}
+            pageSize={pageSize}
+            onChangePageSize={onChangePageSize}
+          />
+        )}
       </div>
 
       <div className="flex items-center gap-2">

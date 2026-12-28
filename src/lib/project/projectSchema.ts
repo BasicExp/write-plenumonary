@@ -114,7 +114,6 @@ export interface EditorToolbarSettings {
   orderedList: boolean;
   sceneBreak: boolean;
   pageBreak: boolean;
-  pageSize: boolean;
   fontFamily: boolean;
   fontSize: boolean;
 }
@@ -128,7 +127,6 @@ export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
   orderedList: false,
   sceneBreak: true,
   pageBreak: true,
-  pageSize: false,
   fontFamily: false,
   fontSize: false,
 };
@@ -149,7 +147,6 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
     orderedList: pick("orderedList"),
     sceneBreak: pick("sceneBreak"),
     pageBreak: pick("pageBreak"),
-    pageSize: pick("pageSize"),
     fontFamily: pick("fontFamily"),
     fontSize: pick("fontSize"),
   };
