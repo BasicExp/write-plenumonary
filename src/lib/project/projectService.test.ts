@@ -177,18 +177,23 @@ describe("ProjectService & Auto Drafting", () => {
     expect(service.isSelfWrite(res.draftPath, onDisk + " external change")).toBe(false);
   });
 
-  it("deletes drafts cleanly, clears session binding, and rejects unsafe filenames", async () => {
+  it("deletes historical drafts cleanly, refuses deleting the latest, and rejects unsafe filenames", async () => {
     const adapter = new MemoryStorageAdapter("test", {
       "Chapters/ch-1/2026-12-20_090000.md": "First draft",
       "Chapters/ch-1/2026-12-21_100000.md": "Second draft",
     });
     const service = new ProjectService(adapter);
 
-    service.autoDrafting.bindSessionDraft("Chapters/ch-1", "2026-12-21_100000.md");
-    const { remainingDrafts } = await service.deleteDraft("Chapters/ch-1", "2026-12-21_100000.md");
-    expect(remainingDrafts).toEqual(["2026-12-20_090000.md"]);
-    expect(service.autoDrafting.hasForkedInSession("Chapters/ch-1")).toBe(false);
-    await expect(adapter.readFile("Chapters/ch-1/2026-12-21_100000.md")).rejects.toThrow();
+    // Deleting the latest draft must be rejected
+    await expect(service.deleteDraft("Chapters/ch-1", "2026-12-21_100000.md")).rejects.toThrow(
+      /latest/i
+    );
+    expect(await adapter.readFile("Chapters/ch-1/2026-12-21_100000.md")).toBe("Second draft");
+
+    // Deleting a historical draft succeeds
+    const { remainingDrafts } = await service.deleteDraft("Chapters/ch-1", "2026-12-20_090000.md");
+    expect(remainingDrafts).toEqual(["2026-12-21_100000.md"]);
+    await expect(adapter.readFile("Chapters/ch-1/2026-12-20_090000.md")).rejects.toThrow();
 
     await expect(service.deleteDraft("Chapters/ch-1", "../secret.md")).rejects.toThrow();
     await expect(service.deleteDraft("Chapters/ch-1", "sub/file.md")).rejects.toThrow();

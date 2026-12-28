@@ -185,25 +185,26 @@ export function Inspector({
                     {formatDraftDisplayLabel(draftFile)}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
-                    {isLatest && (
+                    {isLatest ? (
                       <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
                         Latest
                       </span>
+                    ) : (
+                      <button
+                        type="button"
+                        title="Delete draft"
+                        aria-label={`Delete draft ${formatDraftDisplayLabel(draftFile)}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDeleteDraft(draftFile);
+                        }}
+                        className={`p-0.5 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-all ${
+                          isSelected ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-100"
+                        }`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                     )}
-                    <button
-                      type="button"
-                      title="Delete draft"
-                      aria-label={`Delete draft ${formatDraftDisplayLabel(draftFile)}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPendingDeleteDraft(draftFile);
-                      }}
-                      className={`p-0.5 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-all ${
-                        isSelected ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-100"
-                      }`}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
                   </div>
                 </div>
               </div>
@@ -233,16 +234,6 @@ export function Inspector({
                 This will <strong>permanently delete the draft file</strong> from your project
                 folder. This cannot be undone.
               </p>
-              {pendingDeleteDraft === latestDraft && allDrafts.length > 1 && (
-                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-2.5 py-1.5">
-                  This is the latest draft. The previous draft will become the new latest.
-                </p>
-              )}
-              {allDrafts.length === 1 && (
-                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-2.5 py-1.5">
-                  This is the only draft in this section. Deleting it will leave the section empty.
-                </p>
-              )}
               <div className="text-[11px] text-stone-400 font-mono truncate pt-0.5">
                 {pendingDeleteDraft}
               </div>

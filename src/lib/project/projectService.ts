@@ -410,6 +410,12 @@ export class ProjectService {
       throw new Error(`Invalid draft file name: ${draftFile}`);
     }
 
+    const currentDrafts = await this.listSectionDrafts(sectionId);
+    const latestDraft = currentDrafts[currentDrafts.length - 1];
+    if (draftFile === latestDraft) {
+      throw new Error("Cannot delete the latest draft.");
+    }
+
     const draftPath = `${sectionId}/${draftFile}`;
     await this.adapter.deleteEntry(draftPath);
     this.lastWrittenHashes.delete(draftPath);
