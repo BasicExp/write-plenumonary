@@ -745,7 +745,7 @@ export function TiptapEditor({
       )}
 
       {!typewriterMode && (!readOnly || onOpenSettings || onToggleTypewriterMode) && (
-        <div className="flex items-center gap-0.5 px-6 py-2 border-b border-stone-200/80 bg-stone-50/90 backdrop-blur-sm sticky top-0 z-10">
+        <div className="flex items-center gap-0.5 px-4 py-2 border-b border-stone-200/80 bg-stone-50/90 backdrop-blur-sm sticky top-0 z-10 overflow-x-auto min-w-0">
           {!readOnly && (
             <>
               {toolbar.bold && (
