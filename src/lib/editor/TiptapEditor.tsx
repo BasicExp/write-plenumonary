@@ -639,10 +639,12 @@ export function TiptapEditor({
           onClick={onToggleTypewriterMode}
           title="Exit Typewriter Mode (Esc)"
           aria-label="Exit Typewriter Mode"
-          className="fixed top-4 right-5 z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-sm border border-stone-200/90 text-stone-500 opacity-40 hover:opacity-100 hover:text-stone-900 hover:border-stone-300 shadow-sm text-[11px] font-medium transition-all"
+          className="group fixed top-4 right-5 z-40 inline-flex items-center p-1.5 rounded-full bg-white/80 backdrop-blur-sm border border-stone-200/90 text-stone-500 opacity-40 hover:opacity-100 hover:px-2.5 hover:text-stone-900 hover:border-stone-300 shadow-sm text-[11px] font-medium transition-all focus-visible:opacity-100 focus-visible:px-2.5"
         >
-          <TypewriterIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>Exit Typewriter Mode</span>
+          <span className="max-w-0 overflow-hidden opacity-0 whitespace-nowrap transition-all duration-150 group-hover:max-w-[160px] group-hover:opacity-100 group-hover:mr-1.5 group-focus-visible:max-w-[160px] group-focus-visible:opacity-100 group-focus-visible:mr-1.5">
+            Exit Typewriter Mode
+          </span>
+          <X className="w-3.5 h-3.5 shrink-0" />
         </button>
       )}
 
