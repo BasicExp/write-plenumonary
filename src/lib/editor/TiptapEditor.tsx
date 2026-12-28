@@ -13,7 +13,6 @@ import {
   DEFAULT_TYPOGRAPHY,
   FONT_PRESETS,
   PAGE_SIZE_PRESETS,
-  getPageSizeHeightPx,
   getPageSizePreset,
   normalizePageSize,
   type EditorToolbarSettings,
@@ -42,6 +41,24 @@ import {
   Copy,
   X,
 } from "lucide-react";
+
+const PAGE_SAMPLE_TEXT =
+  "The quick brown fox jumps over the lazy dog. etaoin shrdlu cmfwyp vbgkqjxz 1234567890";
+
+function measureAverageCharWidth(fontFamily: string, fontSizePx: number): number {
+  const fallback = fontSizePx * 0.5;
+  if (typeof document === "undefined") return fallback;
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return fallback;
+    ctx.font = `${fontSizePx}px ${fontFamily}`;
+    const width = ctx.measureText(PAGE_SAMPLE_TEXT).width;
+    return width > 0 ? width / PAGE_SAMPLE_TEXT.length : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const PageBreak = Node.create({
   name: "pageBreak",
@@ -550,94 +567,91 @@ export function TiptapEditor({
     const container = contentContainerRef.current;
     if (!container) return;
 
-    const pageHeightPx = getPageSizeHeightPx(pageSize);
+    const preset = getPageSizePreset(pageSize);
 
     const recalculate = () => {
       const containerRect = container.getBoundingClientRect();
-      const totalHeight = container.scrollHeight;
-      const manualEls = Array.from(
-        container.querySelectorAll<HTMLElement>("div[data-page-break], div.page-break")
-      );
-      const manualPositions = manualEls
-        .map((el) => {
-          const rect = el.getBoundingClientRect();
-          return {
-            top: rect.top - containerRect.top,
-            bottom: rect.bottom - containerRect.top,
-          };
-        })
-        .sort((a, b) => a.top - b.top);
-
-      // Collect block boundaries so automatic page break lines snap cleanly between blocks
-      // instead of cutting through the middle of a line of text.
       const proseMirror = container.querySelector<HTMLElement>(".ProseMirror");
-      const blockBounds = proseMirror
-        ? Array.from(proseMirror.children)
-            .map((el) => {
-              const rect = el.getBoundingClientRect();
-              return {
-                top: rect.top - containerRect.top,
-                bottom: rect.bottom - containerRect.top,
-              };
-            })
-            .filter((b) => b.bottom > b.top)
-        : [];
-
-      const snapToBlockGap = (targetY: number, minY: number, maxY: number): number => {
-        if (blockBounds.length === 0) return targetY;
-        let lastFittingIdx = -1;
-        for (let i = 0; i < blockBounds.length; i++) {
-          const block = blockBounds[i];
-          if (block.top >= maxY) break;
-          if (block.bottom <= targetY + 4 && block.bottom > minY + 24) {
-            lastFittingIdx = i;
-          } else if (block.top <= targetY && block.bottom > targetY) {
-            // Target falls inside this block: snap to the gap right before it when possible
-            if (block.top > minY + 24) {
-              const prev = i > 0 ? blockBounds[i - 1] : null;
-              return prev && prev.bottom <= block.top ? (prev.bottom + block.top) / 2 : block.top - 4;
-            }
-            // Block itself spans past target (very tall paragraph); snap to after it if within segment
-            return block.bottom < maxY - 24 ? block.bottom + 4 : targetY;
-          }
-        }
-        if (lastFittingIdx >= 0) {
-          const current = blockBounds[lastFittingIdx];
-          const next = blockBounds[lastFittingIdx + 1];
-          if (next && next.top > current.bottom && next.top < maxY) {
-            return (current.bottom + next.top) / 2;
-          }
-          return current.bottom + 4;
-        }
-        return targetY;
-      };
-
-      const guides: Array<{ y: number; pageNumber: number }> = [];
-      let segmentStart = 0;
-      let pageNumber = 1;
-
-      for (const brk of manualPositions) {
-        let nextY = segmentStart + pageHeightPx;
-        while (nextY < brk.top - 24) {
-          const snappedY = snapToBlockGap(nextY, segmentStart, brk.top);
-          if (snappedY >= brk.top - 24 || snappedY <= segmentStart + 24) break;
-          pageNumber += 1;
-          guides.push({ y: snappedY, pageNumber });
-          segmentStart = snappedY;
-          nextY = segmentStart + pageHeightPx;
-        }
-        segmentStart = brk.bottom;
-        pageNumber += 1;
+      if (!proseMirror) {
+        setAutoPageBreaks((prev) => (prev.length === 0 ? prev : []));
+        return;
       }
 
-      let nextY = segmentStart + pageHeightPx;
-      while (nextY < totalHeight - 24) {
-        const snappedY = snapToBlockGap(nextY, segmentStart, totalHeight);
-        if (snappedY >= totalHeight - 24 || snappedY <= segmentStart + 24) break;
-        pageNumber += 1;
-        guides.push({ y: snappedY, pageNumber });
-        segmentStart = snappedY;
-        nextY = segmentStart + pageHeightPx;
+      // Compute page capacity from the selected paper preset and actual rendered body font metrics.
+      // Because this uses text length rather than rendered container width, page breaks stay anchored
+      // to the exact same text regardless of window width, sidebar/inspector state, or Typewriter Mode.
+      const avgCharWidth = measureAverageCharWidth(effectiveBodyFont, effectiveBodySize);
+      const charsPerLine = Math.max(20, preset.widthPx / avgCharWidth);
+      const bodyLineHeightPx = effectiveBodySize * 1.65;
+      const linesPerPage = Math.max(5, preset.heightPx / bodyLineHeightPx);
+
+      const guides: Array<{ y: number; pageNumber: number }> = [];
+      let linesOnPage = 0;
+      let pageNumber = 1;
+      let prevBlockBottom: number | null = null;
+      let prevBlockEl: HTMLElement | null = null;
+
+      const children = Array.from(proseMirror.children) as HTMLElement[];
+      for (const el of children) {
+        const isManualBreak = el.matches("div[data-page-break], div.page-break");
+        const rect = el.getBoundingClientRect();
+        const top = rect.top - containerRect.top;
+        const bottom = rect.bottom - containerRect.top;
+
+        if (isManualBreak) {
+          pageNumber += 1;
+          linesOnPage = 0;
+          prevBlockBottom = bottom;
+          prevBlockEl = el;
+          continue;
+        }
+
+        const tag = el.tagName;
+        const text = el.textContent ?? "";
+        let blockLines: number;
+
+        if (tag === "H1" || tag === "H2" || tag === "H3") {
+          const headingStyle =
+            tag === "H1" ? typography.h1 : tag === "H2" ? typography.h2 : typography.h3;
+          const headingCharWidth = measureAverageCharWidth(
+            headingStyle.fontFamily,
+            headingStyle.fontSizePx
+          );
+          const headingCharsPerLine = Math.max(12, preset.widthPx / headingCharWidth);
+          const rawLines = Math.max(1, Math.ceil(text.length / headingCharsPerLine));
+          const heightScale = Math.max(1, headingStyle.fontSizePx / effectiveBodySize);
+          blockLines = rawLines * heightScale + 0.8;
+        } else if (tag === "HR") {
+          blockLines = 1.5;
+        } else {
+          // Account for empty paragraphs as 1 blank line; include light inter-paragraph spacing
+          const textLines = text.length > 0 ? Math.ceil(text.length / charsPerLine) : 1;
+          blockLines = textLines + 0.5;
+        }
+
+        if (linesOnPage > 0 && linesOnPage + blockLines > linesPerPage) {
+          pageNumber += 1;
+          const gapY =
+            prevBlockBottom !== null && prevBlockBottom <= top
+              ? (prevBlockBottom + top) / 2
+              : top - 4;
+          guides.push({ y: gapY, pageNumber });
+          linesOnPage = blockLines;
+        } else {
+          linesOnPage += blockLines;
+        }
+
+        // If a single block alone exceeds a full page, estimate intermediate breaks inside its span
+        while (linesOnPage > linesPerPage && prevBlockEl !== el && bottom > top) {
+          const fraction = linesPerPage / linesOnPage;
+          const midY = top + (bottom - top) * Math.min(0.95, Math.max(0.05, fraction));
+          pageNumber += 1;
+          guides.push({ y: midY, pageNumber });
+          linesOnPage -= linesPerPage;
+        }
+
+        prevBlockBottom = bottom;
+        prevBlockEl = el;
       }
 
       setAutoPageBreaks((prev) => {
@@ -658,7 +672,7 @@ export function TiptapEditor({
     const observer = new ResizeObserver(recalculate);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [editor, markdown, heading, subheading, typography, effectiveBodySize, tabSize, pageSize]);
+  }, [editor, markdown, heading, subheading, typography, effectiveBodyFont, effectiveBodySize, tabSize, pageSize]);
 
   if (!editor) {
     return null;
