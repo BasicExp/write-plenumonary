@@ -40,6 +40,7 @@ import {
 import {
   DEFAULT_TAB_SIZE,
   normalizeSectionStatus,
+  serializeDraftDocument,
   type DraftFrontmatter,
   type ProjectManifest,
 } from "./lib/project/projectSchema";
@@ -173,6 +174,20 @@ export function App() {
       return;
     }
 
+    // Never write or fork a new draft if the serialized content is identical to what was loaded
+    if (draft && draft.draftFile) {
+      const nextSerialized = serializeDraftDocument(fm, body);
+      const loadedSerialized = serializeDraftDocument(
+        draft.document.frontmatter,
+        draft.document.body
+      );
+      if (nextSerialized === loadedSerialized || nextSerialized === draft.rawContent) {
+        isDirtyRef.current = false;
+        setSaveStatus("saved");
+        return;
+      }
+    }
+
     setSaveStatus("saving");
     try {
       const result = await svc.saveSectionEdit(secId, fm, body, idx.manifest.autoDrafting);
@@ -188,6 +203,7 @@ export function App() {
               draftPath: result.draftPath,
               allDrafts: updatedDrafts,
               isLatest: true,
+              rawContent: serializeDraftDocument(fm, body),
               document: { frontmatter: fm, body, hasFrontmatter: true },
             }
           : prev
@@ -432,6 +448,7 @@ export function App() {
 
   const handleEditorChange = useCallback(
     (nextMarkdown: string) => {
+      if (nextMarkdown === latestStateRef.current.editorBody) return;
       setEditorBody(nextMarkdown);
       scheduleAutosave();
     },
