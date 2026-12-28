@@ -1177,9 +1177,9 @@ export function App() {
           <div className="pt-4 border-t border-stone-100 flex items-start gap-2 text-left text-xs text-stone-500 leading-relaxed">
             <Cloud className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
             <span>
-              Tip: Create your project folder inside <strong>iCloud</strong>,{" "}
-              <strong>OneDrive</strong>, or <strong>Google Drive</strong> to sync seamlessly across
-              devices.
+              Create your projects inside <strong>iCloud</strong>,{" "}
+              <strong>OneDrive</strong>, or <strong>Google Drive</strong> folders to sync
+              seamlessly across devices.
             </span>
           </div>
         </div>
