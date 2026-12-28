@@ -582,11 +582,23 @@ export function TiptapEditor({
       // to the exact same text regardless of window width, sidebar/inspector state, or Typewriter Mode.
       const avgCharWidth = measureAverageCharWidth(effectiveBodyFont, effectiveBodySize);
       const charsPerLine = Math.max(20, preset.widthPx / avgCharWidth);
-      const bodyLineHeightPx = effectiveBodySize * 1.65;
+      // Match `.tiptap` CSS (`line-height: 1.8`, `p { margin-bottom: 1.1em }`)
+      const bodyLineHeightPx = effectiveBodySize * 1.8;
+      const paragraphGapLines = 1.1 / 1.8;
       const linesPerPage = Math.max(5, preset.heightPx / bodyLineHeightPx);
 
       const guides: Array<{ y: number; pageNumber: number }> = [];
       let linesOnPage = 0;
+
+      // Account for the printed section header (heading + subheading + bottom spacing) on Page 1
+      const headerEl = container.querySelector<HTMLElement>("header");
+      if (headerEl) {
+        const headerStyle = window.getComputedStyle(headerEl);
+        const headerMarginBottom = Number.parseFloat(headerStyle.marginBottom) || 0;
+        const headerTotalPx = headerEl.getBoundingClientRect().height + headerMarginBottom;
+        linesOnPage = headerTotalPx / bodyLineHeightPx;
+      }
+
       let pageNumber = 1;
       let prevBlockBottom: number | null = null;
       let prevBlockEl: HTMLElement | null = null;
@@ -619,14 +631,17 @@ export function TiptapEditor({
           );
           const headingCharsPerLine = Math.max(12, preset.widthPx / headingCharWidth);
           const rawLines = Math.max(1, Math.ceil(text.length / headingCharsPerLine));
-          const heightScale = Math.max(1, headingStyle.fontSizePx / effectiveBodySize);
-          blockLines = rawLines * heightScale + 0.8;
+          const headingLineHeightPx =
+            headingStyle.fontSizePx * (tag === "H1" ? 1.25 : tag === "H2" ? 1.3 : 1.35);
+          const headingMarginPx =
+            headingStyle.fontSizePx * (tag === "H1" ? 2.0 : tag === "H2" ? 1.8 : 1.55);
+          blockLines = (rawLines * headingLineHeightPx + headingMarginPx) / bodyLineHeightPx;
         } else if (tag === "HR") {
-          blockLines = 1.5;
+          blockLines = 64 / bodyLineHeightPx;
         } else {
-          // Account for empty paragraphs as 1 blank line; include light inter-paragraph spacing
+          // Account for empty paragraphs as 1 blank line; include exact paragraph bottom margin
           const textLines = text.length > 0 ? Math.ceil(text.length / charsPerLine) : 1;
-          blockLines = textLines + 0.5;
+          blockLines = textLines + paragraphGapLines;
         }
 
         if (linesOnPage > 0 && linesOnPage + blockLines > linesPerPage) {
