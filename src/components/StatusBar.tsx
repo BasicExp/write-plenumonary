@@ -14,9 +14,7 @@ import {
 import { DOWNLOAD_URL } from "../lib/env";
 import {
   DEFAULT_PAGE_SIZE,
-  PAGE_SIZE_PRESETS,
   getPageSizePreset,
-  normalizePageSize,
   type PageSizeId,
 } from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
@@ -32,7 +30,6 @@ interface StatusBarProps {
   estimatedPageCount?: number;
   manualPageBreakCount?: number;
   pageSize?: PageSizeId;
-  onChangePageSize?: (pageSize: PageSizeId) => void;
   autoDraftingEnabled: boolean;
   hasForkedInSession?: boolean;
   isDesktop?: boolean;
@@ -164,27 +161,22 @@ interface PageCountPillProps {
   pages: number;
   manualBreakCount: number;
   pageSize: PageSizeId;
-  onChangePageSize?: (pageSize: PageSizeId) => void;
 }
 
-function PageCountPill({
-  pages,
-  manualBreakCount,
-  pageSize,
-  onChangePageSize,
-}: PageCountPillProps) {
-  const [open, setOpen] = useState(false);
+function PageCountPill({ pages, manualBreakCount, pageSize }: PageCountPillProps) {
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!pinned) return;
     const handleMouseDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
+        setPinned(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") setPinned(false);
     };
     document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -192,19 +184,24 @@ function PageCountPill({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [pinned]);
 
   const preset = getPageSizePreset(pageSize);
+  const showPopover = pinned || hovered;
 
   return (
-    <div ref={ref} className="relative">
+    <div
+      ref={ref}
+      className="relative"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setPinned((v) => !v)}
         aria-label={`Estimated pages: ${pages} (${preset.label})`}
-        title="Estimated page count — click to change page size"
         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tabular-nums transition-colors ${
-          open
+          pinned
             ? "border-amber-400 bg-white text-stone-900"
             : "border-stone-300/90 bg-white/80 text-stone-700 hover:border-stone-400"
         }`}
@@ -215,56 +212,35 @@ function PageCountPill({
         </span>
       </button>
 
-      {open && (
+      {showPopover && (
         <div
-          role="dialog"
-          aria-label="Estimated page count"
-          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-64 px-3.5 py-3 rounded-lg bg-white border border-stone-200 shadow-lg text-xs text-stone-600 space-y-2.5"
+          role="tooltip"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-56 px-3 py-2.5 rounded-lg bg-white border border-stone-200 shadow-lg text-xs text-stone-600 tabular-nums"
         >
-          <div className="flex items-center justify-between gap-2 font-semibold text-stone-900">
-            <span className="inline-flex items-center gap-1.5">
-              <Files className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>Estimated Pages</span>
-            </span>
-            <span className="tabular-nums text-stone-900">
-              ~{pages} {pages === 1 ? "page" : "pages"}
-            </span>
+          <div className="flex items-center gap-1.5 font-semibold text-stone-900 mb-1.5">
+            <Files className="w-3 h-3 text-stone-500 shrink-0" />
+            <span>Estimated Pages</span>
           </div>
-
-          <p className="text-[11px] text-stone-500 leading-relaxed">
-            Approximate count for this section based on your font, text length, selected paper size,
-            and any inserted page breaks.
-          </p>
-
+          <div className="flex items-center justify-between py-0.5">
+            <span className="text-stone-500">Section</span>
+            <strong className="text-stone-900">
+              ~{pages} {pages === 1 ? "page" : "pages"}
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-0.5">
+            <span className="text-stone-500">Page Size</span>
+            <span className="text-stone-800">{preset.label}</span>
+          </div>
           {manualBreakCount > 0 && (
-            <div className="text-[11px] text-stone-500">
-              Includes <strong>{manualBreakCount}</strong> manual page{" "}
-              {manualBreakCount === 1 ? "break" : "breaks"}.
+            <div className="flex items-center justify-between py-0.5">
+              <span className="text-stone-500">Manual Breaks</span>
+              <span className="text-stone-800">{manualBreakCount}</span>
             </div>
           )}
-
-          {onChangePageSize && (
-            <div className="pt-2 border-t border-stone-100 space-y-1">
-              <label
-                htmlFor="statusbar-page-size"
-                className="block text-[11px] font-medium text-stone-700"
-              >
-                Page Size
-              </label>
-              <select
-                id="statusbar-page-size"
-                value={normalizePageSize(pageSize)}
-                onChange={(e) => onChangePageSize(normalizePageSize(e.target.value))}
-                className="w-full px-2 py-1 text-xs bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none text-stone-800"
-              >
-                {PAGE_SIZE_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label} ({p.dimensions})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="mt-1.5 pt-1.5 border-t border-stone-100 text-[11px] text-stone-400 leading-relaxed">
+            Approximate count based on your font, text length, and inserted page breaks. Change page
+            size in Project Settings.
+          </div>
         </div>
       )}
     </div>
@@ -280,7 +256,6 @@ export function StatusBar({
   estimatedPageCount,
   manualPageBreakCount = 0,
   pageSize = DEFAULT_PAGE_SIZE,
-  onChangePageSize,
   autoDraftingEnabled,
   hasForkedInSession = false,
   isDesktop = false,
@@ -384,7 +359,6 @@ export function StatusBar({
             pages={estimatedPageCount}
             manualBreakCount={manualPageBreakCount}
             pageSize={pageSize}
-            onChangePageSize={onChangePageSize}
           />
         )}
       </div>

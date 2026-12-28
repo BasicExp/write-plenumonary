@@ -1556,7 +1556,6 @@ export function App() {
           estimatedPageCount={!activeWordGroupId ? pageEstimate?.pages : undefined}
           manualPageBreakCount={pageEstimate?.manualBreakCount ?? 0}
           pageSize={activePageSize}
-          onChangePageSize={(nextPageSize) => void handleSaveSettings({ pageSize: nextPageSize })}
           autoDraftingEnabled={projectIndex.manifest.autoDrafting}
           hasForkedInSession={
             activeSectionId ? service.autoDrafting.hasForkedInSession(activeSectionId) : false
