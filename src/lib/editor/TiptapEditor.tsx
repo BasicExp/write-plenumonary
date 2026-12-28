@@ -14,6 +14,7 @@ import {
   FONT_PRESETS,
   PAGE_SIZE_PRESETS,
   getPageSizeHeightPx,
+  getPageSizePreset,
   normalizePageSize,
   type EditorToolbarSettings,
   type PageSizeId,
@@ -998,9 +999,10 @@ export function TiptapEditor({
       >
         <div
           ref={contentContainerRef}
-          className="relative max-w-4xl mx-auto"
+          className="relative mx-auto w-full"
           style={
             {
+              maxWidth: `${getPageSizePreset(pageSize).widthPx}px`,
               "--editor-body-font": effectiveBodyFont,
               "--editor-body-size": `${effectiveBodySize}px`,
               "--editor-h1-font": typography.h1.fontFamily,

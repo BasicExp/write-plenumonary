@@ -15,6 +15,8 @@ export interface PageSizePreset {
   id: PageSizeId;
   label: string;
   dimensions: string;
+  /** Usable body width in CSS pixels at 96 dpi after typical print margins. */
+  widthPx: number;
   /** Usable body height in CSS pixels at 96 dpi after typical print margins. */
   heightPx: number;
 }
@@ -24,12 +26,12 @@ export type PageSizeId = "letter" | "legal" | "a4" | "a5" | "trade6x9" | "digest
 export const DEFAULT_PAGE_SIZE: PageSizeId = "letter";
 
 export const PAGE_SIZE_PRESETS: readonly PageSizePreset[] = [
-  { id: "letter", label: "US Letter", dimensions: '8.5 × 11"', heightPx: 883 },
-  { id: "legal", label: "US Legal", dimensions: '8.5 × 14"', heightPx: 1171 },
-  { id: "a4", label: "A4", dimensions: "210 × 297 mm", heightPx: 950 },
-  { id: "a5", label: "A5", dimensions: "148 × 210 mm", heightPx: 679 },
-  { id: "trade6x9", label: "Trade Paperback", dimensions: '6 × 9"', heightPx: 720 },
-  { id: "digest", label: "Digest", dimensions: '5.5 × 8.5"', heightPx: 672 },
+  { id: "letter", label: "US Letter", dimensions: '8.5 × 11"', widthPx: 643, heightPx: 883 },
+  { id: "legal", label: "US Legal", dimensions: '8.5 × 14"', widthPx: 643, heightPx: 1171 },
+  { id: "a4", label: "A4", dimensions: "210 × 297 mm", widthPx: 624, heightPx: 950 },
+  { id: "a5", label: "A5", dimensions: "148 × 210 mm", widthPx: 451, heightPx: 679 },
+  { id: "trade6x9", label: "Trade Paperback", dimensions: '6 × 9"', widthPx: 432, heightPx: 720 },
+  { id: "digest", label: "Digest", dimensions: '5.5 × 8.5"', widthPx: 384, heightPx: 672 },
 ] as const;
 
 export function normalizePageSize(raw?: unknown): PageSizeId {
@@ -38,9 +40,13 @@ export function normalizePageSize(raw?: unknown): PageSizeId {
   return match ? match.id : DEFAULT_PAGE_SIZE;
 }
 
-export function getPageSizeHeightPx(raw?: unknown): number {
+export function getPageSizePreset(raw?: unknown): PageSizePreset {
   const id = normalizePageSize(raw);
-  return PAGE_SIZE_PRESETS.find((p) => p.id === id)?.heightPx ?? 883;
+  return PAGE_SIZE_PRESETS.find((p) => p.id === id) ?? PAGE_SIZE_PRESETS[0];
+}
+
+export function getPageSizeHeightPx(raw?: unknown): number {
+  return getPageSizePreset(raw).heightPx;
 }
 
 export interface FontStyleSetting {
