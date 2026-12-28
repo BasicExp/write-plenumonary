@@ -10,8 +10,8 @@ export function DemoBanner({ onExitDemo }: DemoBannerProps) {
       <div className="flex items-center gap-2 min-w-0">
         <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
         <span>
-          <strong>You Are Write · Demo Mode</strong> — Changes are saved only in your browser’s
-          local storage.
+          <strong>You Are Write · Demo Mode</strong> — Changes only last while this browser tab is
+          open.
         </span>
       </div>
 
