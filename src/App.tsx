@@ -521,6 +521,21 @@ export function App() {
     }
   };
 
+  const handleExitDemo = async () => {
+    await flushPendingSave();
+    service?.resetSession();
+    setService(null);
+    setProjectIndex(null);
+    setProjectPath("");
+    setProjectDisplayPath(undefined);
+    setActiveSectionId(null);
+    setActiveWordGroupId(null);
+    setLoadedDraft(null);
+    setFrontmatter({});
+    setEditorBody("");
+    setSaveStatus("saved");
+  };
+
   const handleReconnectProject = async () => {
     if (!reconnectProject) return;
     const { recent, handle } = reconnectProject;
@@ -1187,13 +1202,7 @@ export function App() {
 
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
-      {isDemoProject && (
-        <DemoBanner
-          isDesktop={isDesktop}
-          canChooseFolder={canOpenFolder}
-          onChooseFolder={() => void handleOpenFolder()}
-        />
-      )}
+      {isDemoProject && <DemoBanner onExitDemo={() => void handleExitDemo()} />}
       <UpdateBanner isDesktop={isDesktop} />
 
       {errorBanner && (
