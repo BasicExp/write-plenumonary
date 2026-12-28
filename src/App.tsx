@@ -1170,6 +1170,7 @@ export function App() {
         </div>
         {showNewProject && (
           <NewProjectModal
+            canChooseFolder={canOpenFolder}
             onCreate={(title) => void handleConfirmCreateProject(title)}
             onClose={() => setShowNewProject(false)}
           />
@@ -1522,6 +1523,7 @@ export function App() {
 
       {showNewProject && (
         <NewProjectModal
+          canChooseFolder={canOpenFolder}
           onCreate={(title) => void handleConfirmCreateProject(title)}
           onClose={() => setShowNewProject(false)}
         />
