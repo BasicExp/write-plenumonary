@@ -1,6 +1,6 @@
 [package]
 name = "write-plenumonary"
-version = "0.1.0"
+version = "0.2.0"
 description = "A simple, file-backed, cloud-agnostic writing app with Auto Drafting"
 authors = ["Plenumonary"]
 edition = "2021"

@@ -186,6 +186,9 @@ pub fn create_dir(path: String, state: State<AppState>) -> Result<(), String> {
 pub fn delete_entry(path: String, state: State<AppState>) -> Result<(), String> {
     let root = get_active_root(&state)?;
     let full = resolve_safe_path(&root, &path)?;
+    if full == root {
+        return Err("Refusing to delete the project root directory.".to_string());
+    }
     if !full.exists() {
         return Ok(());
     }
