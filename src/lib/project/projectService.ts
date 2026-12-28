@@ -99,7 +99,7 @@ export class ProjectService {
     defaults?: Partial<
       Pick<
         ProjectManifest,
-        "author" | "wordCountGoal" | "tabSize" | "autoDrafting" | "typography" | "toolbar"
+        "author" | "wordCountGoal" | "tabSize" | "pageSize" | "autoDrafting" | "typography" | "toolbar"
       >
     >
   ): Promise<ProjectIndex> {
@@ -114,6 +114,7 @@ export class ProjectService {
       ...baseManifest,
       ...(defaults?.wordCountGoal ? { wordCountGoal: defaults.wordCountGoal } : {}),
       ...(typeof defaults?.tabSize === "number" ? { tabSize: defaults.tabSize } : {}),
+      ...(defaults?.pageSize ? { pageSize: defaults.pageSize } : {}),
       ...(typeof defaults?.autoDrafting === "boolean"
         ? { autoDrafting: defaults.autoDrafting }
         : {}),

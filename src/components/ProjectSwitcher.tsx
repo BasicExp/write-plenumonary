@@ -181,9 +181,9 @@ export function ProjectSwitcher({
           <div className="mt-1 pt-2 px-3 pb-1.5 border-t border-stone-100 flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
             <Cloud className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
             <span>
-              Tip: Create your project folder inside <strong>iCloud</strong>,{" "}
-              <strong>OneDrive</strong>, or <strong>Google Drive</strong> to sync seamlessly across
-              devices.
+              Create your projects inside <strong>iCloud</strong>,{" "}
+              <strong>OneDrive</strong>, or <strong>Google Drive</strong> folders to sync
+              seamlessly across devices.
             </span>
           </div>
         </div>

@@ -1,10 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import yaml from "js-yaml";
 import {
+  DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   normalizeEditorToolbar,
+  normalizePageSize,
   normalizeTypography,
   type EditorToolbarSettings,
+  type PageSizeId,
   type ProjectManifest,
   type TypographySettings,
 } from "./projectSchema";
@@ -13,6 +16,7 @@ export interface GlobalSettings {
   author?: string;
   wordCountGoal?: number;
   tabSize: number;
+  pageSize: PageSizeId;
   autoDrafting: boolean;
   typography: TypographySettings;
   toolbar: EditorToolbarSettings;
@@ -25,6 +29,7 @@ const GLOBAL_SETTINGS_KEY = "plenumonary.globalSettings.v1";
 export function getDefaultGlobalSettings(): GlobalSettings {
   return {
     tabSize: DEFAULT_TAB_SIZE,
+    pageSize: DEFAULT_PAGE_SIZE,
     autoDrafting: true,
     typography: normalizeTypography(),
     toolbar: normalizeEditorToolbar(),
@@ -42,6 +47,7 @@ function normalizeGlobalObject(parsed: Record<string, unknown>, attachedFilePath
       typeof parsed.tabSize === "number" && Number.isFinite(parsed.tabSize)
         ? Math.min(16, Math.max(2, Math.round(parsed.tabSize)))
         : DEFAULT_TAB_SIZE,
+    pageSize: normalizePageSize(parsed.pageSize),
     autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
     typography: normalizeTypography(parsed.typography),
     toolbar: normalizeEditorToolbar(parsed.toolbar),
@@ -75,6 +81,7 @@ export function saveGlobalSettings(settings: GlobalSettings): GlobalSettings {
         ? settings.wordCountGoal
         : undefined,
     tabSize: Math.min(16, Math.max(2, Math.round(settings.tabSize || DEFAULT_TAB_SIZE))),
+    pageSize: normalizePageSize(settings.pageSize),
     autoDrafting: Boolean(settings.autoDrafting),
     typography: normalizeTypography(settings.typography),
     toolbar: normalizeEditorToolbar(settings.toolbar),
@@ -96,6 +103,7 @@ export function serializeGlobalSettingsYaml(settings: GlobalSettings): string {
     ...(portable.author ? { author: portable.author } : {}),
     ...(portable.wordCountGoal ? { wordCountGoal: portable.wordCountGoal } : {}),
     tabSize: portable.tabSize,
+    pageSize: portable.pageSize,
     autoDrafting: portable.autoDrafting,
     typography: portable.typography,
     toolbar: portable.toolbar,
@@ -143,6 +151,7 @@ export function applyGlobalDefaultsToManifest(
     ...(globalSettings.author ? { author: globalSettings.author } : {}),
     ...(globalSettings.wordCountGoal ? { wordCountGoal: globalSettings.wordCountGoal } : {}),
     tabSize: globalSettings.tabSize,
+    pageSize: normalizePageSize(globalSettings.pageSize),
     autoDrafting: globalSettings.autoDrafting,
     typography: normalizeTypography(globalSettings.typography),
     toolbar: normalizeEditorToolbar(globalSettings.toolbar),

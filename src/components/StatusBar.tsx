@@ -7,10 +7,16 @@ import {
   Loader2,
   AlertTriangle,
   FileText,
+  Files,
   BookOpen,
   Download,
 } from "lucide-react";
 import { DOWNLOAD_URL } from "../lib/env";
+import {
+  DEFAULT_PAGE_SIZE,
+  getPageSizePreset,
+  type PageSizeId,
+} from "../lib/project/projectSchema";
 import { formatWordCount } from "../lib/project/wordCount";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "conflict";
@@ -21,6 +27,9 @@ interface StatusBarProps {
   sectionWordCountGoal?: number;
   projectWordCount: number;
   projectWordCountGoal?: number;
+  estimatedPageCount?: number;
+  manualPageBreakCount?: number;
+  pageSize?: PageSizeId;
   autoDraftingEnabled: boolean;
   hasForkedInSession?: boolean;
   isDesktop?: boolean;
@@ -148,12 +157,105 @@ function WordCountPill({ label, icon, count, goal }: WordCountPillProps) {
   );
 }
 
+interface PageCountPillProps {
+  pages: number;
+  manualBreakCount: number;
+  pageSize: PageSizeId;
+}
+
+function PageCountPill({ pages, manualBreakCount, pageSize }: PageCountPillProps) {
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setPinned(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPinned(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pinned]);
+
+  const preset = getPageSizePreset(pageSize);
+  const showPopover = pinned || hovered;
+
+  return (
+    <div
+      ref={ref}
+      className="relative"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setPinned((v) => !v)}
+        aria-label={`Estimated pages: ${pages} (${preset.label})`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tabular-nums transition-colors ${
+          pinned
+            ? "border-amber-400 bg-white text-stone-900"
+            : "border-stone-300/90 bg-white/80 text-stone-700 hover:border-stone-400"
+        }`}
+      >
+        <Files className="w-3 h-3 text-stone-500 shrink-0" />
+        <span>
+          ~{pages} {pages === 1 ? "pg" : "pgs"}
+        </span>
+      </button>
+
+      {showPopover && (
+        <div
+          role="tooltip"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-56 px-3 py-2.5 rounded-lg bg-white border border-stone-200 shadow-lg text-xs text-stone-600 tabular-nums"
+        >
+          <div className="flex items-center gap-1.5 font-semibold text-stone-900 mb-1.5">
+            <Files className="w-3 h-3 text-stone-500 shrink-0" />
+            <span>Estimated Pages</span>
+          </div>
+          <div className="flex items-center justify-between py-0.5">
+            <span className="text-stone-500">Section</span>
+            <strong className="text-stone-900">
+              ~{pages} {pages === 1 ? "page" : "pages"}
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-0.5">
+            <span className="text-stone-500">Page Size</span>
+            <span className="text-stone-800">{preset.label}</span>
+          </div>
+          {manualBreakCount > 0 && (
+            <div className="flex items-center justify-between py-0.5">
+              <span className="text-stone-500">Manual Breaks</span>
+              <span className="text-stone-800">{manualBreakCount}</span>
+            </div>
+          )}
+          <div className="mt-1.5 pt-1.5 border-t border-stone-100 text-[11px] text-stone-400 leading-relaxed">
+            Approximate count based on your font, text length, and inserted page breaks. Change page
+            size in Project Settings.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StatusBar({
   saveStatus,
   sectionWordCount,
   sectionWordCountGoal,
   projectWordCount,
   projectWordCountGoal,
+  estimatedPageCount,
+  manualPageBreakCount = 0,
+  pageSize = DEFAULT_PAGE_SIZE,
   autoDraftingEnabled,
   hasForkedInSession = false,
   isDesktop = false,
@@ -252,6 +354,13 @@ export function StatusBar({
           count={projectWordCount}
           goal={projectWordCountGoal}
         />
+        {typeof estimatedPageCount === "number" && (
+          <PageCountPill
+            pages={estimatedPageCount}
+            manualBreakCount={manualPageBreakCount}
+            pageSize={pageSize}
+          />
+        )}
       </div>
 
       <div className="flex items-center gap-2">

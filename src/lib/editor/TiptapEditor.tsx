@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useEditor, EditorContent, Extension, Mark, Node } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -27,14 +28,14 @@ import {
   Undo2,
   Redo2,
   Settings,
+  Maximize2,
+  Minimize2,
   WholeWord,
   ArrowUpRight,
   Check,
   Copy,
   X,
 } from "lucide-react";
-
-const AUTO_PAGE_HEIGHT_PX = 883; // US Letter 11in - 2 * 0.9in print margins = 9.2in @ 96dpi
 
 const PageBreak = Node.create({
   name: "pageBreak",
@@ -163,6 +164,7 @@ interface TiptapEditorProps {
   fontFamilyOverride?: string;
   fontSizeOverride?: number;
   readOnly?: boolean;
+  typewriterMode?: boolean;
   wordGroups?: WordGroup[];
   focusMatch?: {
     term: string;
@@ -175,6 +177,7 @@ interface TiptapEditorProps {
   onSubheadingChange?: (value: string) => void;
   onFontOverrideChange?: (patch: { fontFamily?: string; fontSizePx?: number }) => void;
   onOpenSettings?: () => void;
+  onToggleTypewriterMode?: () => void;
   onOpenWordGroup?: (groupId: string) => void;
 }
 
@@ -189,6 +192,7 @@ export function TiptapEditor({
   fontFamilyOverride,
   fontSizeOverride,
   readOnly = false,
+  typewriterMode = false,
   wordGroups = [],
   focusMatch = null,
   onChange,
@@ -196,13 +200,13 @@ export function TiptapEditor({
   onSubheadingChange,
   onFontOverrideChange,
   onOpenSettings,
+  onToggleTypewriterMode,
   onOpenWordGroup,
 }: TiptapEditorProps) {
   const isApplyingExternal = useRef(false);
   const lastDocKey = useRef<string>(documentKey);
   const lastMarkdownRef = useRef<string>(markdown);
   const contentContainerRef = useRef<HTMLDivElement>(null);
-  const [autoPageBreaks, setAutoPageBreaks] = useState<Array<{ y: number; pageNumber: number }>>([]);
   const subheadingRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingSubheadingFocusRef = useRef(false);
@@ -216,8 +220,14 @@ export function TiptapEditor({
     placeBelow: boolean;
   } | null>(null);
   const [openChipPopoverGroupId, setOpenChipPopoverGroupId] = useState<string | null>(null);
+  const [popoverCoords, setPopoverCoords] = useState<{
+    top: number;
+    left: number;
+    placeBelow: boolean;
+  } | null>(null);
   const [copiedChipTerm, setCopiedChipTerm] = useState<string | null>(null);
   const chipContainerRef = useRef<HTMLDivElement>(null);
+  const popoverPortalRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -366,24 +376,80 @@ export function TiptapEditor({
   }, [editor, documentKey, focusMatch]);
 
   useEffect(() => {
-    if (!openChipPopoverGroupId) return;
+    if (!openChipPopoverGroupId) {
+      setPopoverCoords(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const chipEl = chipContainerRef.current;
+      if (!chipEl) return;
+      const rect = chipEl.getBoundingClientRect();
+      const popoverWidth = 256; // w-64
+      const estimatedHeight = 220;
+      const margin = 8;
+      const left = Math.min(
+        Math.max(margin, rect.left),
+        Math.max(margin, window.innerWidth - popoverWidth - margin)
+      );
+      const hasSpaceBelow = window.innerHeight - rect.bottom >= estimatedHeight + margin;
+      const hasSpaceAbove = rect.top >= estimatedHeight + margin;
+      const placeBelow = hasSpaceBelow || !hasSpaceAbove;
+      const top = placeBelow ? rect.bottom + 6 : rect.top - 6;
+      setPopoverCoords({ top, left, placeBelow });
+    };
+
+    updatePosition();
+
     const handleMouseDown = (e: MouseEvent) => {
-      if (chipContainerRef.current && !chipContainerRef.current.contains(e.target as globalThis.Node)) {
-        setOpenChipPopoverGroupId(null);
-      }
+      const target = e.target as globalThis.Node;
+      if (chipContainerRef.current?.contains(target)) return;
+      if (popoverPortalRef.current?.contains(target)) return;
+      setOpenChipPopoverGroupId(null);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpenChipPopoverGroupId(null);
       }
     };
+    const scrollEl = scrollContainerRef.current;
+    const handleScrollOrResize = () => setOpenChipPopoverGroupId(null);
+
     document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
+    scrollEl?.addEventListener("scroll", handleScrollOrResize, { passive: true });
+    window.addEventListener("resize", handleScrollOrResize);
     return () => {
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
+      scrollEl?.removeEventListener("scroll", handleScrollOrResize);
+      window.removeEventListener("resize", handleScrollOrResize);
     };
   }, [openChipPopoverGroupId]);
+
+  // Typewriter mode: keep active cursor line scrolled comfortably above the bottom of the viewport
+  useEffect(() => {
+    if (!editor || !typewriterMode || readOnly) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const coords = editor.view.coordsAtPos(editor.state.selection.head);
+        const rect = container.getBoundingClientRect();
+        const lineHeight = effectiveBodySize * 1.8;
+        const bottomThreshold = Math.max(120, lineHeight * 4);
+        const targetBottom = rect.bottom - bottomThreshold;
+        if (coords.bottom > targetBottom) {
+          container.scrollTop += coords.bottom - targetBottom;
+        }
+      } catch {
+        // Ignore transient coordinate lookup errors
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [editor, typewriterMode, readOnly, selectionTick, markdown, effectiveBodySize]);
 
   useEffect(() => {
     if (!editor || wordGroups.length === 0) {
@@ -469,68 +535,6 @@ export function TiptapEditor({
     return () => window.clearTimeout(timer);
   }, [editor, selectionTick, wordGroups, documentKey]);
 
-  useEffect(() => {
-    const container = contentContainerRef.current;
-    if (!container) return;
-
-    const recalculate = () => {
-      const containerRect = container.getBoundingClientRect();
-      const totalHeight = container.scrollHeight;
-      const manualEls = Array.from(
-        container.querySelectorAll<HTMLElement>("div[data-page-break], div.page-break")
-      );
-      const manualPositions = manualEls
-        .map((el) => {
-          const rect = el.getBoundingClientRect();
-          return {
-            top: rect.top - containerRect.top,
-            bottom: rect.bottom - containerRect.top,
-          };
-        })
-        .sort((a, b) => a.top - b.top);
-
-      const guides: Array<{ y: number; pageNumber: number }> = [];
-      let segmentStart = 0;
-      let pageNumber = 1;
-
-      for (const brk of manualPositions) {
-        let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
-        while (nextY < brk.top - 24) {
-          pageNumber += 1;
-          guides.push({ y: nextY, pageNumber });
-          nextY += AUTO_PAGE_HEIGHT_PX;
-        }
-        segmentStart = brk.bottom;
-        pageNumber += 1;
-      }
-
-      let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
-      while (nextY < totalHeight - 24) {
-        pageNumber += 1;
-        guides.push({ y: nextY, pageNumber });
-        nextY += AUTO_PAGE_HEIGHT_PX;
-      }
-
-      setAutoPageBreaks((prev) => {
-        if (
-          prev.length === guides.length &&
-          prev.every(
-            (item, idx) =>
-              Math.abs(item.y - guides[idx].y) < 1 && item.pageNumber === guides[idx].pageNumber
-          )
-        ) {
-          return prev;
-        }
-        return guides;
-      });
-    };
-
-    recalculate();
-    const observer = new ResizeObserver(recalculate);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [editor, markdown, heading, subheading, typography, effectiveBodySize, tabSize]);
-
   if (!editor) {
     return null;
   }
@@ -601,9 +605,22 @@ export function TiptapEditor({
   const showFontGroup = toolbar.fontFamily || toolbar.fontSize;
 
   return (
-    <div className="flex flex-col h-full">
-      {(!readOnly || onOpenSettings) && (
-        <div className="flex items-center gap-0.5 px-6 py-2 border-b border-stone-200/80 bg-stone-50/90 backdrop-blur-sm sticky top-0 z-10">
+    <div className="flex flex-col h-full relative">
+      {typewriterMode && onToggleTypewriterMode && (
+        <button
+          type="button"
+          onClick={onToggleTypewriterMode}
+          title="Exit Typewriter Mode (Esc)"
+          aria-label="Exit Typewriter Mode"
+          className="fixed top-4 right-5 z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-sm border border-stone-200/90 text-stone-500 opacity-40 hover:opacity-100 hover:text-stone-900 hover:border-stone-300 shadow-sm text-[11px] font-medium transition-all"
+        >
+          <Minimize2 className="w-3 h-3 shrink-0" />
+          <span>Exit Typewriter Mode</span>
+        </button>
+      )}
+
+      {!typewriterMode && (!readOnly || onOpenSettings || onToggleTypewriterMode) && (
+        <div className="flex items-center gap-0.5 px-4 py-2 border-b border-stone-200/80 bg-stone-50/90 backdrop-blur-sm sticky top-0 z-10 overflow-x-auto min-w-0">
           {!readOnly && (
             <>
               {toolbar.bold && (
@@ -802,9 +819,26 @@ export function TiptapEditor({
             </>
           )}
 
-          {onOpenSettings && (
+          {onToggleTypewriterMode && (
             <>
               {!readOnly && <div className="w-px h-4 bg-stone-200 mx-1.5" />}
+              <button
+                type="button"
+                title="Typewriter Mode"
+                aria-label="Typewriter Mode"
+                onClick={onToggleTypewriterMode}
+                className="p-1.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-100"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          {onOpenSettings && (
+            <>
+              {(!readOnly || onToggleTypewriterMode) && (
+                <div className="w-px h-4 bg-stone-200 mx-1.5" />
+              )}
               <button
                 type="button"
                 title="Settings"
@@ -819,7 +853,10 @@ export function TiptapEditor({
         </div>
       )}
 
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-10 py-10">
+      <div
+        ref={scrollContainerRef}
+        className={`flex-1 overflow-y-auto px-10 ${typewriterMode ? "pt-14 pb-[50vh]" : "py-10"}`}
+      >
         <div
           ref={contentContainerRef}
           className="relative max-w-4xl mx-auto"
@@ -931,16 +968,23 @@ export function TiptapEditor({
               </div>
 
               {openChipPopoverGroupId &&
+                popoverCoords &&
+                typeof document !== "undefined" &&
                 (() => {
                   const activeGroup = cursorWordGroupChip.groups.find(
                     (g) => g.id === openChipPopoverGroupId
                   );
                   if (!activeGroup) return null;
-                  return (
+                  return createPortal(
                     <div
-                      className={`absolute left-0 ${
-                        cursorWordGroupChip.placeBelow ? "top-full mt-1.5" : "bottom-full mb-1.5"
-                      } w-64 rounded-lg bg-white border border-stone-200 shadow-lg p-3 text-xs font-sans text-stone-700 space-y-2`}
+                      ref={popoverPortalRef}
+                      style={{
+                        position: "fixed",
+                        top: `${popoverCoords.top}px`,
+                        left: `${popoverCoords.left}px`,
+                        transform: popoverCoords.placeBelow ? undefined : "translateY(-100%)",
+                      }}
+                      className="z-50 w-64 rounded-lg bg-white border border-stone-200 shadow-lg p-3 text-xs font-sans text-stone-700 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -1014,23 +1058,12 @@ export function TiptapEditor({
                           </button>
                         </div>
                       )}
-                    </div>
+                    </div>,
+                    document.body
                   );
                 })()}
             </div>
           )}
-          {autoPageBreaks.map((guide) => (
-            <div
-              key={`${guide.pageNumber}-${Math.round(guide.y)}`}
-              aria-hidden="true"
-              className="pointer-events-none select-none absolute inset-x-0 border-t border-dashed border-stone-200"
-              style={{ top: `${guide.y}px` }}
-            >
-              <span className="absolute right-0 -top-2.5 bg-[#fafaf9] pl-2 text-[10px] font-medium uppercase tracking-wider text-stone-400">
-                Page {guide.pageNumber}
-              </span>
-            </div>
-          ))}
         </div>
       </div>
     </div>
