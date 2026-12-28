@@ -67,7 +67,8 @@ function escapeHtml(text: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function sanitizeCssFontFamily(raw: unknown): string | null {
@@ -320,7 +321,7 @@ export function compileProjectToHtml(
   options: ExportOptions
 ): string {
   const typography = normalizeTypography(manifest.typography);
-  const tabSize = manifest.tabSize ?? DEFAULT_TAB_SIZE;
+  const tabSize = Math.min(16, Math.max(2, Math.round(Number(manifest.tabSize) || DEFAULT_TAB_SIZE)));
   const googleLinks = collectGoogleFontLinks(typography, sections);
   const isSnapshot = options.cutoffDate < getTodayLocalDate();
 
@@ -568,6 +569,7 @@ export function triggerHtmlDownload(fileName: string, htmlContent: string) {
 
 export function printHtmlAsPdf(htmlContent: string) {
   const iframe = document.createElement("iframe");
+  iframe.setAttribute("sandbox", "allow-same-origin allow-modals");
   iframe.style.position = "fixed";
   iframe.style.right = "0";
   iframe.style.bottom = "0";

@@ -396,6 +396,37 @@ export class ProjectService {
     return { draftFile, draftPath, document: parsed };
   }
 
+  async deleteDraft(
+    sectionId: string,
+    draftFile: string
+  ): Promise<{ remainingDrafts: string[] }> {
+    if (
+      !draftFile ||
+      draftFile.includes("/") ||
+      draftFile.includes("\\") ||
+      draftFile.includes("..") ||
+      !isDraftFileName(draftFile)
+    ) {
+      throw new Error(`Invalid draft file name: ${draftFile}`);
+    }
+
+    const currentDrafts = await this.listSectionDrafts(sectionId);
+    const latestDraft = currentDrafts[currentDrafts.length - 1];
+    if (draftFile === latestDraft) {
+      throw new Error("Cannot delete the latest draft.");
+    }
+
+    const draftPath = `${sectionId}/${draftFile}`;
+    await this.adapter.deleteEntry(draftPath);
+    this.lastWrittenHashes.delete(draftPath);
+    if (this.autoDrafting.getSessionDraft(sectionId) === draftFile) {
+      this.autoDrafting.deleteSectionPath(sectionId);
+    }
+
+    const remainingDrafts = await this.listSectionDrafts(sectionId);
+    return { remainingDrafts };
+  }
+
   async createFolder(manifest: ProjectManifest, rawName: string): Promise<{ name: string; manifest: ProjectManifest }> {
     const baseName = sanitizeFolderName(rawName);
     const existingNames = new Set(manifest.folders.map((f) => f.name));

@@ -1,4 +1,5 @@
-import { History, Lock, Plus, Target } from "lucide-react";
+import { useEffect, useState } from "react";
+import { History, Lock, Plus, Target, Trash2 } from "lucide-react";
 import { formatDraftDisplayLabel } from "../lib/project/autoDrafting";
 import {
   normalizeSectionStatus,
@@ -16,6 +17,7 @@ interface InspectorProps {
   onUpdateFrontmatter: (patch: Partial<DraftFrontmatter>) => void;
   onSelectDraft: (draftFile: string) => void;
   onCreateManualDraft: () => void;
+  onDeleteDraft: (draftFile: string) => void;
 }
 
 export function Inspector({
@@ -27,7 +29,19 @@ export function Inspector({
   onUpdateFrontmatter,
   onSelectDraft,
   onCreateManualDraft,
+  onDeleteDraft,
 }: InspectorProps) {
+  const [pendingDeleteDraft, setPendingDeleteDraft] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingDeleteDraft) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPendingDeleteDraft(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingDeleteDraft]);
+
   const newestFirst = [...allDrafts].reverse();
   const latestDraft = allDrafts[allDrafts.length - 1];
   const currentStatus = normalizeSectionStatus(frontmatter.status);
@@ -160,27 +174,94 @@ export function Inspector({
               <div
                 key={draftFile}
                 onClick={() => onSelectDraft(draftFile)}
-                className={`px-2.5 py-2 rounded-md cursor-pointer border transition-colors ${
+                className={`group px-2.5 py-2 rounded-md cursor-pointer border transition-colors ${
                   isSelected
                     ? "bg-amber-50 border-amber-300 text-stone-900"
                     : "bg-white/60 border-transparent hover:bg-white hover:border-stone-200 text-stone-700"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <span className="text-xs font-medium truncate">
                     {formatDraftDisplayLabel(draftFile)}
                   </span>
-                  {isLatest && (
-                    <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
-                      Latest
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isLatest ? (
+                      <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
+                        Latest
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        title="Delete draft"
+                        aria-label={`Delete draft ${formatDraftDisplayLabel(draftFile)}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDeleteDraft(draftFile);
+                        }}
+                        className={`p-0.5 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-all ${
+                          isSelected ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-100"
+                        }`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
       </div>
+
+      {pendingDeleteDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/30 backdrop-blur-[1px] p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPendingDeleteDraft(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-draft-modal-title"
+            className="w-full max-w-sm bg-white border border-stone-200 rounded-xl shadow-xl overflow-hidden"
+          >
+            <div className="px-5 py-4 space-y-2">
+              <h3 id="delete-draft-modal-title" className="text-sm font-semibold text-stone-900">
+                Delete draft “{formatDraftDisplayLabel(pendingDeleteDraft)}”?
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                This will <strong>permanently delete the draft file</strong> from your project
+                folder. This cannot be undone.
+              </p>
+              <div className="text-[11px] text-stone-400 font-mono truncate pt-0.5">
+                {pendingDeleteDraft}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-stone-100 bg-stone-50/70">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDraft(null)}
+                className="px-3 py-1.5 text-xs font-medium rounded-md text-stone-600 hover:bg-stone-200/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingDeleteDraft;
+                  setPendingDeleteDraft(null);
+                  onDeleteDraft(target);
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded-md bg-red-600 text-white hover:bg-red-700"
+              >
+                Delete Draft
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

@@ -23,8 +23,9 @@ function readPersistedState(
     if (!parsed || typeof parsed !== "object" || !parsed.files || typeof parsed.files !== "object") {
       return null;
     }
-    const files: Record<string, string> = {};
+    const files: Record<string, string> = Object.create(null);
     for (const [k, v] of Object.entries(parsed.files)) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
       if (typeof v === "string") files[k] = v;
     }
     const dirs = Array.isArray(parsed.dirs)

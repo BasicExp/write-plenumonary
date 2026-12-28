@@ -8,8 +8,18 @@ function normalizePath(rawPath: string): string {
 }
 
 function splitPath(rawPath: string): string[] {
+  if (rawPath.includes("\0")) {
+    throw new Error(`Unsafe path rejected: '${rawPath}'`);
+  }
   const norm = normalizePath(rawPath);
-  return norm ? norm.split("/").filter(Boolean) : [];
+  if (!norm) return [];
+  const parts = norm.split("/").filter(Boolean);
+  for (const part of parts) {
+    if (part === "." || part === "..") {
+      throw new Error(`Unsafe path rejected: '${rawPath}'`);
+    }
+  }
+  return parts;
 }
 
 function isNotFoundError(err: unknown): boolean {

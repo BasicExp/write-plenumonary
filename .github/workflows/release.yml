@@ -68,7 +68,7 @@ jobs:
       - name: Stamp release version for updater
         shell: bash
         run: |
-          VERSION="0.1.${{ github.run_number }}"
+          VERSION="0.2.${{ github.run_number }}"
           node -e "
             const fs = require('fs');
             for (const file of ['package.json', 'src-tauri/tauri.conf.json']) {
@@ -85,8 +85,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: v0.1.${{ github.run_number }}
-          releaseName: "You Are Write v0.1.${{ github.run_number }}"
+          tagName: v0.2.${{ github.run_number }}
+          releaseName: "You Are Write v0.2.${{ github.run_number }}"
           releaseBody: |
             Automated desktop build published from `main`. Pick the installer for your system:
 
@@ -108,7 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: v0.1.${{ github.run_number }}
+          TAG: v0.2.${{ github.run_number }}
         run: |
           ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
           find_asset() {

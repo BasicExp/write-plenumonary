@@ -961,6 +961,55 @@ export function App() {
     await openSection(service, activeSectionId, restored.draftFile);
   };
 
+  const handleDeleteDraft = async (draftFile: string) => {
+    if (!service || !projectIndex || !activeSectionId) return;
+    const isDeletingActive = loadedDraft?.draftFile === draftFile;
+    if (isDeletingActive) {
+      if (pendingSaveRef.current) {
+        clearTimeout(pendingSaveRef.current);
+        pendingSaveRef.current = null;
+      }
+      isDirtyRef.current = false;
+    } else {
+      await flushPendingSave();
+    }
+
+    try {
+      const { remainingDrafts } = await service.deleteDraft(activeSectionId, draftFile);
+      await refreshIndex(service, projectIndex.manifest.title);
+
+      if (isDeletingActive) {
+        const nextLatest = remainingDrafts[remainingDrafts.length - 1];
+        if (nextLatest) {
+          await openSection(service, activeSectionId, nextLatest);
+        } else {
+          setLoadedDraft({
+            sectionId: activeSectionId,
+            draftFile: "",
+            draftPath: "",
+            document: { frontmatter: {}, body: "", hasFrontmatter: false },
+            rawContent: "",
+            allDrafts: [],
+            isLatest: true,
+          });
+          setFrontmatter({});
+          setEditorBody("");
+          setReloadNonce((n) => n + 1);
+          setSaveStatus("saved");
+        }
+      } else if (loadedDraft) {
+        const newLatest = remainingDrafts[remainingDrafts.length - 1];
+        setLoadedDraft({
+          ...loadedDraft,
+          allDrafts: remainingDrafts,
+          isLatest: loadedDraft.draftFile === newLatest,
+        });
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const sectionWordCount = useMemo(() => countWords(editorBody), [editorBody]);
   const sectionWordCountGoal =
     typeof frontmatter.wordCountGoal === "number" && frontmatter.wordCountGoal > 0
@@ -1540,6 +1589,7 @@ export function App() {
             onUpdateFrontmatter={handleUpdateFrontmatter}
             onSelectDraft={(df) => void openSection(service, activeSectionId, df)}
             onCreateManualDraft={() => void handleCreateManualDraft()}
+            onDeleteDraft={(df) => void handleDeleteDraft(df)}
           />
         )}
       </div>
