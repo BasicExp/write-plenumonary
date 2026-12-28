@@ -38,6 +38,7 @@ import {
   type GlobalSettings,
 } from "./lib/project/globalSettings";
 import {
+  DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   normalizeSectionStatus,
   serializeDraftDocument,
@@ -1454,6 +1455,7 @@ export function App() {
                   heading={typeof frontmatter.title === "string" ? frontmatter.title : ""}
                   subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
                   tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
+                  pageSize={projectIndex.manifest.pageSize ?? DEFAULT_PAGE_SIZE}
                   typography={projectIndex.manifest.typography}
                   toolbar={projectIndex.manifest.toolbar}
                   fontFamilyOverride={
@@ -1470,6 +1472,7 @@ export function App() {
                   onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
                   onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
+                  onPageSizeChange={(pageSize) => void handleSaveSettings({ pageSize })}
                   onOpenSettings={() => setShowSettings(true)}
                   onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
                   onOpenWordGroup={(groupId) => {

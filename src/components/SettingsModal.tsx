@@ -18,12 +18,16 @@ import { DOWNLOAD_URL } from "../lib/env";
 import { ensureGoogleFontLoaded } from "../lib/project/googleFonts";
 import type { GlobalSettings } from "../lib/project/globalSettings";
 import {
+  DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   FONT_PRESETS,
+  PAGE_SIZE_PRESETS,
   normalizeEditorToolbar,
+  normalizePageSize,
   normalizeTypography,
   type EditorToolbarSettings,
   type FontStyleSetting,
+  type PageSizeId,
   type ProjectManifest,
   type TypographySettings,
 } from "../lib/project/projectSchema";
@@ -51,6 +55,7 @@ interface FieldDraft {
   author: string;
   wordCountGoal: string;
   tabSize: number;
+  pageSize: PageSizeId;
   autoDrafting: boolean;
   typography: TypographySettings;
   toolbar: EditorToolbarSettings;
@@ -69,6 +74,7 @@ const TOOLBAR_OPTIONS: { key: keyof EditorToolbarSettings; label: string }[] = [
   { key: "headings", label: "Headings (H1–H3)" },
   { key: "sceneBreak", label: "Scene Break" },
   { key: "pageBreak", label: "Page Break" },
+  { key: "pageSize", label: "Page Size" },
   { key: "bulletList", label: "Bullet List" },
   { key: "orderedList", label: "Numbered List" },
   { key: "blockquote", label: "Blockquote" },
@@ -109,6 +115,7 @@ export function SettingsModal({
     author: manifest.author ?? "",
     wordCountGoal: manifest.wordCountGoal ? formatWordCount(manifest.wordCountGoal) : "",
     tabSize: manifest.tabSize ?? DEFAULT_TAB_SIZE,
+    pageSize: normalizePageSize(manifest.pageSize ?? DEFAULT_PAGE_SIZE),
     autoDrafting: manifest.autoDrafting,
     typography: normalizeTypography(manifest.typography),
     toolbar: normalizeEditorToolbar(manifest.toolbar),
@@ -119,6 +126,7 @@ export function SettingsModal({
     author: globalSettings.author ?? "",
     wordCountGoal: globalSettings.wordCountGoal ? formatWordCount(globalSettings.wordCountGoal) : "",
     tabSize: globalSettings.tabSize ?? DEFAULT_TAB_SIZE,
+    pageSize: normalizePageSize(globalSettings.pageSize ?? DEFAULT_PAGE_SIZE),
     autoDrafting: globalSettings.autoDrafting,
     typography: normalizeTypography(globalSettings.typography),
     toolbar: normalizeEditorToolbar(globalSettings.toolbar),
@@ -181,6 +189,7 @@ export function SettingsModal({
       author: projectDraft.author.trim() || undefined,
       wordCountGoal: parseGoal(projectDraft.wordCountGoal),
       tabSize: projectDraft.tabSize,
+      pageSize: projectDraft.pageSize,
       autoDrafting: projectDraft.autoDrafting,
       typography: normalizeTypography(projectDraft.typography),
       toolbar: normalizeEditorToolbar(projectDraft.toolbar),
@@ -189,6 +198,7 @@ export function SettingsModal({
       author: globalDraft.author.trim() || undefined,
       wordCountGoal: parseGoal(globalDraft.wordCountGoal),
       tabSize: globalDraft.tabSize,
+      pageSize: globalDraft.pageSize,
       autoDrafting: globalDraft.autoDrafting,
       typography: normalizeTypography(globalDraft.typography),
       toolbar: normalizeEditorToolbar(globalDraft.toolbar),
@@ -610,6 +620,34 @@ export function SettingsModal({
                 >
                   {"\tFirst line indent preview…"}
                 </div>
+              </div>
+
+              <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="page-size-select"
+                    className="block text-xs font-semibold text-stone-800"
+                  >
+                    Page Break Size
+                  </label>
+                  <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
+                    Paper size used for automatic page break guides in the editor.
+                  </p>
+                </div>
+                <select
+                  id="page-size-select"
+                  value={activeDraft.pageSize}
+                  onChange={(e) =>
+                    updateActiveDraft({ pageSize: normalizePageSize(e.target.value) })
+                  }
+                  className="shrink-0 px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
+                >
+                  {PAGE_SIZE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label} ({preset.dimensions})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="flex items-start justify-between gap-4 p-3 rounded-lg bg-stone-50 border border-stone-200/80">

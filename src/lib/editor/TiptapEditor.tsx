@@ -9,9 +9,14 @@ import { ensureGoogleFontLoaded } from "../project/googleFonts";
 import { buildWholeWordRegex, type WordGroup } from "../project/wordGroups";
 import {
   DEFAULT_EDITOR_TOOLBAR,
+  DEFAULT_PAGE_SIZE,
   DEFAULT_TYPOGRAPHY,
   FONT_PRESETS,
+  PAGE_SIZE_PRESETS,
+  getPageSizeHeightPx,
+  normalizePageSize,
   type EditorToolbarSettings,
+  type PageSizeId,
   type TypographySettings,
 } from "../project/projectSchema";
 import {
@@ -36,8 +41,6 @@ import {
   Copy,
   X,
 } from "lucide-react";
-
-const AUTO_PAGE_HEIGHT_PX = 883; // US Letter 11in - 2 * 0.9in print margins = 9.2in @ 96dpi
 
 const PageBreak = Node.create({
   name: "pageBreak",
@@ -161,6 +164,7 @@ interface TiptapEditorProps {
   heading?: string;
   subheading?: string;
   tabSize?: number;
+  pageSize?: PageSizeId;
   typography?: TypographySettings;
   toolbar?: EditorToolbarSettings;
   fontFamilyOverride?: string;
@@ -178,6 +182,7 @@ interface TiptapEditorProps {
   onHeadingChange?: (value: string) => void;
   onSubheadingChange?: (value: string) => void;
   onFontOverrideChange?: (patch: { fontFamily?: string; fontSizePx?: number }) => void;
+  onPageSizeChange?: (pageSize: PageSizeId) => void;
   onOpenSettings?: () => void;
   onToggleTypewriterMode?: () => void;
   onOpenWordGroup?: (groupId: string) => void;
@@ -189,6 +194,7 @@ export function TiptapEditor({
   heading = "",
   subheading = "",
   tabSize = 8,
+  pageSize = DEFAULT_PAGE_SIZE,
   typography = DEFAULT_TYPOGRAPHY,
   toolbar = DEFAULT_EDITOR_TOOLBAR,
   fontFamilyOverride,
@@ -201,6 +207,7 @@ export function TiptapEditor({
   onHeadingChange,
   onSubheadingChange,
   onFontOverrideChange,
+  onPageSizeChange,
   onOpenSettings,
   onToggleTypewriterMode,
   onOpenWordGroup,
@@ -542,6 +549,8 @@ export function TiptapEditor({
     const container = contentContainerRef.current;
     if (!container) return;
 
+    const pageHeightPx = getPageSizeHeightPx(pageSize);
+
     const recalculate = () => {
       const containerRect = container.getBoundingClientRect();
       const totalHeight = container.scrollHeight;
@@ -558,26 +567,76 @@ export function TiptapEditor({
         })
         .sort((a, b) => a.top - b.top);
 
+      // Collect block boundaries so automatic page break lines snap cleanly between blocks
+      // instead of cutting through the middle of a line of text.
+      const proseMirror = container.querySelector<HTMLElement>(".ProseMirror");
+      const blockBounds = proseMirror
+        ? Array.from(proseMirror.children)
+            .map((el) => {
+              const rect = el.getBoundingClientRect();
+              return {
+                top: rect.top - containerRect.top,
+                bottom: rect.bottom - containerRect.top,
+              };
+            })
+            .filter((b) => b.bottom > b.top)
+        : [];
+
+      const snapToBlockGap = (targetY: number, minY: number, maxY: number): number => {
+        if (blockBounds.length === 0) return targetY;
+        let lastFittingIdx = -1;
+        for (let i = 0; i < blockBounds.length; i++) {
+          const block = blockBounds[i];
+          if (block.top >= maxY) break;
+          if (block.bottom <= targetY + 4 && block.bottom > minY + 24) {
+            lastFittingIdx = i;
+          } else if (block.top <= targetY && block.bottom > targetY) {
+            // Target falls inside this block: snap to the gap right before it when possible
+            if (block.top > minY + 24) {
+              const prev = i > 0 ? blockBounds[i - 1] : null;
+              return prev && prev.bottom <= block.top ? (prev.bottom + block.top) / 2 : block.top - 4;
+            }
+            // Block itself spans past target (very tall paragraph); snap to after it if within segment
+            return block.bottom < maxY - 24 ? block.bottom + 4 : targetY;
+          }
+        }
+        if (lastFittingIdx >= 0) {
+          const current = blockBounds[lastFittingIdx];
+          const next = blockBounds[lastFittingIdx + 1];
+          if (next && next.top > current.bottom && next.top < maxY) {
+            return (current.bottom + next.top) / 2;
+          }
+          return current.bottom + 4;
+        }
+        return targetY;
+      };
+
       const guides: Array<{ y: number; pageNumber: number }> = [];
       let segmentStart = 0;
       let pageNumber = 1;
 
       for (const brk of manualPositions) {
-        let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
+        let nextY = segmentStart + pageHeightPx;
         while (nextY < brk.top - 24) {
+          const snappedY = snapToBlockGap(nextY, segmentStart, brk.top);
+          if (snappedY >= brk.top - 24 || snappedY <= segmentStart + 24) break;
           pageNumber += 1;
-          guides.push({ y: nextY, pageNumber });
-          nextY += AUTO_PAGE_HEIGHT_PX;
+          guides.push({ y: snappedY, pageNumber });
+          segmentStart = snappedY;
+          nextY = segmentStart + pageHeightPx;
         }
         segmentStart = brk.bottom;
         pageNumber += 1;
       }
 
-      let nextY = segmentStart + AUTO_PAGE_HEIGHT_PX;
+      let nextY = segmentStart + pageHeightPx;
       while (nextY < totalHeight - 24) {
+        const snappedY = snapToBlockGap(nextY, segmentStart, totalHeight);
+        if (snappedY >= totalHeight - 24 || snappedY <= segmentStart + 24) break;
         pageNumber += 1;
-        guides.push({ y: nextY, pageNumber });
-        nextY += AUTO_PAGE_HEIGHT_PX;
+        guides.push({ y: snappedY, pageNumber });
+        segmentStart = snappedY;
+        nextY = segmentStart + pageHeightPx;
       }
 
       setAutoPageBreaks((prev) => {
@@ -598,7 +657,7 @@ export function TiptapEditor({
     const observer = new ResizeObserver(recalculate);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [editor, markdown, heading, subheading, typography, effectiveBodySize, tabSize]);
+  }, [editor, markdown, heading, subheading, typography, effectiveBodySize, tabSize, pageSize]);
 
   if (!editor) {
     return null;
@@ -667,7 +726,7 @@ export function TiptapEditor({
     toolbar.orderedList ||
     toolbar.sceneBreak ||
     toolbar.pageBreak;
-  const showFontGroup = toolbar.fontFamily || toolbar.fontSize;
+  const showFontGroup = toolbar.fontFamily || toolbar.fontSize || toolbar.pageSize;
 
   return (
     <div className="flex flex-col h-full relative">
@@ -855,6 +914,21 @@ export function TiptapEditor({
                     px
                   </span>
                 </div>
+              )}
+              {toolbar.pageSize && (
+                <select
+                  aria-label="Page break size"
+                  title="Paper size for automatic page breaks"
+                  value={normalizePageSize(pageSize)}
+                  onChange={(e) => onPageSizeChange?.(normalizePageSize(e.target.value))}
+                  className="h-7 max-w-[140px] ml-1 px-2 text-xs bg-white border border-stone-200 rounded text-stone-700 focus:border-amber-500 outline-none"
+                >
+                  {PAGE_SIZE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
               )}
             </>
           )}

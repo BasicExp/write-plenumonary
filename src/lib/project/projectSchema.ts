@@ -11,6 +11,38 @@ export { FONT_PRESETS };
 
 export const DEFAULT_TAB_SIZE = 8;
 
+export interface PageSizePreset {
+  id: PageSizeId;
+  label: string;
+  dimensions: string;
+  /** Usable body height in CSS pixels at 96 dpi after typical print margins. */
+  heightPx: number;
+}
+
+export type PageSizeId = "letter" | "legal" | "a4" | "a5" | "trade6x9" | "digest";
+
+export const DEFAULT_PAGE_SIZE: PageSizeId = "letter";
+
+export const PAGE_SIZE_PRESETS: readonly PageSizePreset[] = [
+  { id: "letter", label: "US Letter", dimensions: '8.5 × 11"', heightPx: 883 },
+  { id: "legal", label: "US Legal", dimensions: '8.5 × 14"', heightPx: 1171 },
+  { id: "a4", label: "A4", dimensions: "210 × 297 mm", heightPx: 950 },
+  { id: "a5", label: "A5", dimensions: "148 × 210 mm", heightPx: 679 },
+  { id: "trade6x9", label: "Trade Paperback", dimensions: '6 × 9"', heightPx: 720 },
+  { id: "digest", label: "Digest", dimensions: '5.5 × 8.5"', heightPx: 672 },
+] as const;
+
+export function normalizePageSize(raw?: unknown): PageSizeId {
+  if (typeof raw !== "string") return DEFAULT_PAGE_SIZE;
+  const match = PAGE_SIZE_PRESETS.find((p) => p.id === raw);
+  return match ? match.id : DEFAULT_PAGE_SIZE;
+}
+
+export function getPageSizeHeightPx(raw?: unknown): number {
+  const id = normalizePageSize(raw);
+  return PAGE_SIZE_PRESETS.find((p) => p.id === id)?.heightPx ?? 883;
+}
+
 export interface FontStyleSetting {
   fontFamily: string;
   fontSizePx: number;
@@ -76,6 +108,7 @@ export interface EditorToolbarSettings {
   orderedList: boolean;
   sceneBreak: boolean;
   pageBreak: boolean;
+  pageSize: boolean;
   fontFamily: boolean;
   fontSize: boolean;
 }
@@ -89,6 +122,7 @@ export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
   orderedList: false,
   sceneBreak: true,
   pageBreak: true,
+  pageSize: false,
   fontFamily: false,
   fontSize: false,
 };
@@ -109,6 +143,7 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
     orderedList: pick("orderedList"),
     sceneBreak: pick("sceneBreak"),
     pageBreak: pick("pageBreak"),
+    pageSize: pick("pageSize"),
     fontFamily: pick("fontFamily"),
     fontSize: pick("fontSize"),
   };
@@ -121,6 +156,7 @@ export interface ProjectManifest {
   autoDrafting: boolean;
   wordCountGoal?: number;
   tabSize?: number;
+  pageSize?: PageSizeId;
   typography?: TypographySettings;
   toolbar?: EditorToolbarSettings;
   folders: FolderManifestEntry[];
@@ -207,6 +243,7 @@ export function parseProjectManifest(raw: string, fallbackTitle = "Untitled Proj
         typeof obj.tabSize === "number" && Number.isFinite(obj.tabSize)
           ? Math.min(16, Math.max(2, Math.round(obj.tabSize)))
           : undefined,
+      pageSize: obj.pageSize ? normalizePageSize(obj.pageSize) : undefined,
       typography: obj.typography ? normalizeTypography(obj.typography) : undefined,
       toolbar: obj.toolbar ? normalizeEditorToolbar(obj.toolbar) : undefined,
       folders,
