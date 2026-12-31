@@ -124,6 +124,49 @@
   pointer-events: none;
 }
 
+.tiptap mark {
+  background-color: #fef08a;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0.05em 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.tiptap mark[data-highlight-color="yellow"] {
+  background-color: #fef08a;
+}
+
+.tiptap mark[data-highlight-color="green"] {
+  background-color: #bbf7d0;
+}
+
+.tiptap mark[data-highlight-color="blue"] {
+  background-color: #bfdbfe;
+}
+
+.tiptap mark[data-highlight-color="pink"] {
+  background-color: #fbcfe8;
+}
+
+.tiptap mark[data-highlight-color="orange"] {
+  background-color: #fed7aa;
+}
+
+.tiptap mark[data-highlight-color="purple"] {
+  background-color: #e9d5ff;
+}
+
+.tiptap mark[data-highlight-id] {
+  cursor: pointer;
+}
+
+.highlights-hidden .tiptap mark {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
 @keyframes beaver-pop-wave {
   0% {
     transform: translate(-50%, 105%);

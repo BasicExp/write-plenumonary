@@ -94,9 +94,12 @@ export function sanitizeCssFontSize(raw: unknown): string | null {
  * into clean HTML.
  */
 function renderInlineMarkdown(line: string): string {
+  // Unwrap inline <mark ...>...</mark> highlight tags so exported manuscripts stay clean
+  const withoutMarks = line.replace(/<\/?mark(?:\s+[^>]*)?>/gi, "");
+
   // Preserve safe <span style="...">...</span> tags produced by our inline font picker
   const tokens: string[] = [];
-  const withPlaceholders = line.replace(
+  const withPlaceholders = withoutMarks.replace(
     /<span\s+style="([^"]*)"\s*>([\s\S]*?)<\/span>/gi,
     (_full, styleAttr: string, inner: string) => {
       const safeParts: string[] = [];

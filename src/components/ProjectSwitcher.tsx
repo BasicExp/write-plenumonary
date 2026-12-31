@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { ChevronDown, Cloud, Download, FolderOpen, FolderPlus, Check, X } from "lucide-react";
+import { ChevronDown, Cloud, Download, FolderOpen, FolderPlus, Check, Pencil, X } from "lucide-react";
 import type { RecentProject } from "../lib/project/recentProjects";
 
 interface ProjectSwitcherProps {
@@ -11,6 +11,7 @@ interface ProjectSwitcherProps {
   onOpenFolder: () => void;
   onCreateProject: () => void;
   onExportProject: () => void;
+  onEditProject: () => void;
   onSelectProject: (path: string) => void;
   onForgetProject: (path: string) => void;
 }
@@ -35,6 +36,7 @@ export function ProjectSwitcher({
   onOpenFolder,
   onCreateProject,
   onExportProject,
+  onEditProject,
   onSelectProject,
   onForgetProject,
 }: ProjectSwitcherProps) {
@@ -119,6 +121,21 @@ export function ProjectSwitcher({
                     </button>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {isActive && (
+                        <button
+                          type="button"
+                          title="Edit project title & settings"
+                          aria-label={`Edit project ${proj.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpen(false);
+                            onEditProject();
+                          }}
+                          className="p-0.5 rounded text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {isActive && <Check className="w-3.5 h-3.5 text-amber-700 shrink-0" />}
                       <button
                         type="button"

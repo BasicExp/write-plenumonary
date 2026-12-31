@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { History, Lock, Plus, Target, Trash2 } from "lucide-react";
+import { ChevronRight, Highlighter, History, Lock, Plus, Target, Trash2 } from "lucide-react";
 import { formatDraftDisplayLabel } from "../lib/project/autoDrafting";
 import {
   normalizeSectionStatus,
@@ -14,6 +14,9 @@ interface InspectorProps {
   activeDraftFile: string;
   isViewingHistorical: boolean;
   isFinished: boolean;
+  revisionsEnabled?: boolean;
+  revisionCount?: number;
+  onOpenRevisions?: () => void;
   onUpdateFrontmatter: (patch: Partial<DraftFrontmatter>) => void;
   onSelectDraft: (draftFile: string) => void;
   onCreateManualDraft: () => void;
@@ -26,6 +29,9 @@ export function Inspector({
   activeDraftFile,
   isViewingHistorical,
   isFinished,
+  revisionsEnabled = false,
+  revisionCount = 0,
+  onOpenRevisions,
   onUpdateFrontmatter,
   onSelectDraft,
   onCreateManualDraft,
@@ -46,6 +52,7 @@ export function Inspector({
   const latestDraft = allDrafts[allDrafts.length - 1];
   const currentStatus = normalizeSectionStatus(frontmatter.status);
   const fieldsLocked = isViewingHistorical || isFinished;
+  const showRevisionsEntry = revisionsEnabled && Boolean(onOpenRevisions);
 
   return (
     <aside className="w-72 shrink-0 border-l border-stone-200 bg-stone-100/70 flex flex-col h-full overflow-y-auto">
@@ -148,6 +155,20 @@ export function Inspector({
           )}
         </div>
       </div>
+
+      {showRevisionsEntry && (
+        <button
+          type="button"
+          onClick={onOpenRevisions}
+          className="px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2 text-left hover:bg-stone-200/50 transition-colors cursor-pointer shrink-0"
+        >
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+            <Highlighter className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Revisions ({revisionCount})</span>
+          </span>
+          <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+        </button>
+      )}
 
       <div className="p-4 flex-1 flex flex-col min-h-0">
         <div className="flex items-center justify-between mb-3">

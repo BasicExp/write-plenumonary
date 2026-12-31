@@ -1,6 +1,7 @@
 export function countWords(text: string): number {
   const cleaned = text
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/<[^>]+>/g, " ")
     .replace(/[#*_~`>\[\]()]/g, " ")
     .trim();
 
