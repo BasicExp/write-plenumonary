@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Cloud, Download, FolderOpen, FolderPlus, Lock, Play, RefreshCw, RotateCcw, Unlock } from "lucide-react";
 import { TiptapEditor } from "./lib/editor/TiptapEditor";
@@ -15,6 +16,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { WordGroupEditor } from "./components/WordGroupEditor";
 import { WordGroupInspector } from "./components/WordGroupInspector";
 import { Inspector } from "./components/Inspector";
+import { RevisionsPanel } from "./components/RevisionsPanel";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar, type SectionContentMatch } from "./components/Sidebar";
@@ -38,14 +40,22 @@ import {
   type GlobalSettings,
 } from "./lib/project/globalSettings";
 import {
+  DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   DEFAULT_TYPOGRAPHY,
+  normalizeEditorToolbar,
+  normalizeHighlightColor,
   normalizeSectionStatus,
   serializeDraftDocument,
   type DraftFrontmatter,
   type ProjectManifest,
 } from "./lib/project/projectSchema";
+import {
+  createHighlightCommentId,
+  normalizeHighlightComments,
+  type HighlightRegion,
+} from "./lib/project/highlights";
 import { estimatePageCount } from "./lib/project/pageEstimate";
 import { ProjectService, type LoadedDraft, type ProjectIndex } from "./lib/project/projectService";
 import {
@@ -100,9 +110,25 @@ export function App() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [showSidebar, setShowSidebar] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
+  const [showRevisionsPanel, setShowRevisionsPanel] = useState(false);
   const [typewriterMode, setTypewriterMode] = useState(false);
+  const [hideRevisionsInTypewriter, setHideRevisionsInTypewriter] = useState(false);
+  const enteredFullscreenByTypewriterRef = useRef(false);
+  const [showHighlights, setShowHighlights] = useState(true);
+  const [highlights, setHighlights] = useState<HighlightRegion[]>([]);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const [focusHighlight, setFocusHighlight] = useState<{ id: string; nonce: number } | null>(null);
+  const [removeHighlightRequest, setRemoveHighlightRequest] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
+  const [commentFocusRequest, setCommentFocusRequest] = useState<{
+    highlightId: string;
+    nonce: number;
+  } | null>(null);
   const [focusSearchNonce, setFocusSearchNonce] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [focusProjectTitleInSettings, setFocusProjectTitleInSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
   const [activeWordGroupId, setActiveWordGroupId] = useState<string | null>(null);
@@ -132,6 +158,65 @@ export function App() {
   const triggerCelebration = useCallback((kind: CelebrationKind) => {
     setCelebration((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
+
+  const enterTypewriterMode = useCallback(() => {
+    setHideRevisionsInTypewriter(false);
+    setTypewriterMode(true);
+    if (isDesktop) {
+      void (async () => {
+        try {
+          const win = getCurrentWindow();
+          const alreadyFullscreen = await win.isFullscreen();
+          if (!alreadyFullscreen) {
+            await win.setFullscreen(true);
+            enteredFullscreenByTypewriterRef.current = true;
+          }
+        } catch {
+          // Ignore fullscreen errors
+        }
+      })();
+      return;
+    }
+    if (
+      typeof document !== "undefined" &&
+      !document.fullscreenElement &&
+      typeof document.documentElement.requestFullscreen === "function"
+    ) {
+      enteredFullscreenByTypewriterRef.current = true;
+      void document.documentElement.requestFullscreen().catch(() => {
+        enteredFullscreenByTypewriterRef.current = false;
+      });
+    }
+  }, [isDesktop]);
+
+  const exitTypewriterMode = useCallback(() => {
+    setTypewriterMode(false);
+    if (!enteredFullscreenByTypewriterRef.current) return;
+    enteredFullscreenByTypewriterRef.current = false;
+    if (isDesktop) {
+      void getCurrentWindow().setFullscreen(false).catch(() => {});
+      return;
+    }
+    if (
+      typeof document !== "undefined" &&
+      document.fullscreenElement &&
+      typeof document.exitFullscreen === "function"
+    ) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (isDesktop) return;
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement && enteredFullscreenByTypewriterRef.current) {
+        enteredFullscreenByTypewriterRef.current = false;
+        setTypewriterMode(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, [isDesktop]);
 
   const isDirtyRef = useRef(false);
   const saveStatusRef = useRef<SaveStatus>("saved");
@@ -230,6 +315,11 @@ export function App() {
       setLoadedDraft(loaded);
       setFrontmatter(loaded.document.frontmatter);
       setEditorBody(loaded.document.body);
+      setShowRevisionsPanel(false);
+      setHideRevisionsInTypewriter(false);
+      setActiveHighlightId(null);
+      setFocusHighlight(null);
+      setCommentFocusRequest(null);
       setReloadNonce((n) => n + 1);
       setSaveStatus("saved");
     },
@@ -419,18 +509,18 @@ export function App() {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
         if (!latestStateRef.current.service || !latestStateRef.current.projectIndex) return;
         e.preventDefault();
-        setTypewriterMode(false);
+        exitTypewriterMode();
         setShowSidebar(true);
         setFocusSearchNonce((n) => n + 1);
         return;
       }
       if (e.key === "Escape" && typewriterMode && !showSettings && !showExport && !showNewProject) {
-        setTypewriterMode(false);
+        exitTypewriterMode();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [typewriterMode, showSettings, showExport, showNewProject]);
+  }, [typewriterMode, showSettings, showExport, showNewProject, exitTypewriterMode]);
 
   // Flush autosave on window blur / tab hide and guard against losing dirty edits on unload
   useEffect(() => {
@@ -494,6 +584,62 @@ export function App() {
     [scheduleAutosave, triggerCelebration]
   );
 
+  const handleSaveHighlightComment = useCallback(
+    (highlightId: string, text: string) => {
+      const trimmed = text.trim();
+      const existing = normalizeHighlightComments(latestStateRef.current.frontmatter.highlightComments);
+      if (!trimmed) {
+        const next = existing.filter((c) => c.highlightId !== highlightId);
+        handleUpdateFrontmatter({ highlightComments: next.length > 0 ? next : undefined });
+        return;
+      }
+      const existingForHighlight = existing.find((c) => c.highlightId === highlightId);
+      const next = existingForHighlight
+        ? existing.map((c) => (c.highlightId === highlightId ? { ...c, text: trimmed } : c))
+        : [
+            ...existing,
+            {
+              id: createHighlightCommentId(),
+              highlightId,
+              text: trimmed,
+              createdAt: new Date().toISOString(),
+            },
+          ];
+      handleUpdateFrontmatter({ highlightComments: next });
+    },
+    [handleUpdateFrontmatter]
+  );
+
+  const handleDeleteHighlightComment = useCallback(
+    (highlightId: string) => {
+      const existing = normalizeHighlightComments(latestStateRef.current.frontmatter.highlightComments);
+      const next = existing.filter((c) => c.highlightId !== highlightId);
+      handleUpdateFrontmatter({ highlightComments: next.length > 0 ? next : undefined });
+    },
+    [handleUpdateFrontmatter]
+  );
+
+  const handleRemoveHighlight = useCallback(
+    (highlightId: string) => {
+      setRemoveHighlightRequest({ id: highlightId, nonce: Date.now() });
+      const existing = normalizeHighlightComments(latestStateRef.current.frontmatter.highlightComments);
+      const next = existing.filter((c) => c.highlightId !== highlightId);
+      if (next.length !== existing.length) {
+        handleUpdateFrontmatter({ highlightComments: next.length > 0 ? next : undefined });
+      }
+      setActiveHighlightId((prev) => (prev === highlightId ? null : prev));
+    },
+    [handleUpdateFrontmatter]
+  );
+
+  const handleRequestAddComment = useCallback((highlightId: string) => {
+    setShowInspector(true);
+    setShowRevisionsPanel(true);
+    setHideRevisionsInTypewriter(false);
+    setActiveHighlightId(highlightId);
+    setCommentFocusRequest({ highlightId, nonce: Date.now() });
+  }, []);
+
   const handleOpenFolder = async () => {
     if (isDesktop) {
       const selected = await openDialog({
@@ -548,7 +694,7 @@ export function App() {
   const handleExitDemo = async () => {
     await flushPendingSave();
     service?.resetSession();
-    setTypewriterMode(false);
+    exitTypewriterMode();
     setService(null);
     setProjectIndex(null);
     setProjectPath("");
@@ -1297,9 +1443,23 @@ export function App() {
   }
 
   const isViewingHistorical = Boolean(loadedDraft && !loadedDraft.isLatest);
-  const isFinished = normalizeSectionStatus(frontmatter.status) === "finished";
+  const currentSectionStatus = normalizeSectionStatus(frontmatter.status);
+  const isFinished = currentSectionStatus === "finished";
+  const isRevisionStatus = currentSectionStatus === "revision";
   const isEditorLocked = isViewingHistorical || isFinished;
   const isDemoProject = isDemoPath(projectPath);
+  const activeToolbar = normalizeEditorToolbar(projectIndex.manifest.toolbar);
+  const revisionToolsEnabled = activeToolbar.revision || isRevisionStatus;
+  const effectiveShowHighlights = revisionToolsEnabled && showHighlights;
+  const defaultHighlightColor = normalizeHighlightColor(
+    projectIndex.manifest.defaultHighlightColor ?? DEFAULT_HIGHLIGHT_COLOR
+  );
+  const activeHighlightHasComment = Boolean(
+    activeHighlightId &&
+      normalizeHighlightComments(frontmatter.highlightComments).some(
+        (c) => c.highlightId === activeHighlightId
+      )
+  );
 
   return (
     <div className="h-full flex flex-col bg-stone-50 text-stone-900">
@@ -1333,6 +1493,10 @@ export function App() {
               onOpenFolder={() => void handleOpenFolder()}
               onCreateProject={handleCreateProject}
               onExportProject={() => setShowExport(true)}
+              onEditProject={() => {
+                setFocusProjectTitleInSettings(true);
+                setShowSettings(true);
+              }}
               onSelectProject={handleSelectProject}
               onForgetProject={(path) => void handleForgetProject(path)}
             />
@@ -1534,7 +1698,7 @@ export function App() {
                   subheading={typeof frontmatter.subheading === "string" ? frontmatter.subheading : ""}
                   tabSize={projectIndex.manifest.tabSize ?? DEFAULT_TAB_SIZE}
                   typography={projectIndex.manifest.typography}
-                  toolbar={projectIndex.manifest.toolbar}
+                  toolbar={activeToolbar}
                   fontFamilyOverride={
                     typeof frontmatter.fontFamily === "string" ? frontmatter.fontFamily : undefined
                   }
@@ -1543,14 +1707,41 @@ export function App() {
                   }
                   readOnly={isEditorLocked}
                   typewriterMode={typewriterMode}
+                  showRevisionTools={revisionToolsEnabled}
+                  defaultHighlightColor={defaultHighlightColor}
+                  showHighlights={effectiveShowHighlights}
+                  activeHighlightId={activeHighlightId}
+                  activeHighlightHasComment={activeHighlightHasComment}
+                  focusHighlight={focusHighlight}
+                  removeHighlightRequest={removeHighlightRequest}
                   wordGroups={wordGroups.groups}
                   focusMatch={focusMatch}
                   onChange={handleEditorChange}
                   onHeadingChange={(title) => handleUpdateFrontmatter({ title })}
                   onSubheadingChange={(subheading) => handleUpdateFrontmatter({ subheading })}
                   onFontOverrideChange={(patch) => handleUpdateFrontmatter(patch)}
-                  onOpenSettings={() => setShowSettings(true)}
-                  onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
+                  onOpenSettings={() => {
+                    setFocusProjectTitleInSettings(false);
+                    setShowSettings(true);
+                  }}
+                  onToggleTypewriterMode={() => {
+                    if (typewriterMode) {
+                      exitTypewriterMode();
+                    } else {
+                      enterTypewriterMode();
+                    }
+                  }}
+                  onToggleShowHighlights={() => setShowHighlights((v) => !v)}
+                  onActiveHighlightChange={(nextId) => {
+                    setActiveHighlightId(nextId);
+                    if (nextId && effectiveShowHighlights) {
+                      setShowRevisionsPanel(true);
+                    } else if (!nextId) {
+                      setShowRevisionsPanel(false);
+                    }
+                  }}
+                  onHighlightsChange={setHighlights}
+                  onRequestAddComment={handleRequestAddComment}
                   onOpenWordGroup={(groupId) => {
                     void flushPendingSave();
                     setActiveWordGroupId(groupId);
@@ -1580,18 +1771,70 @@ export function App() {
           )}
 
         {!typewriterMode && showInspector && !activeWordGroupId && activeSectionId && loadedDraft && (
-          <Inspector
-            frontmatter={frontmatter}
-            allDrafts={loadedDraft.allDrafts}
-            activeDraftFile={loadedDraft.draftFile}
-            isViewingHistorical={isViewingHistorical}
-            isFinished={isFinished}
-            onUpdateFrontmatter={handleUpdateFrontmatter}
-            onSelectDraft={(df) => void openSection(service, activeSectionId, df)}
-            onCreateManualDraft={() => void handleCreateManualDraft()}
-            onDeleteDraft={(df) => void handleDeleteDraft(df)}
-          />
+          revisionToolsEnabled && showRevisionsPanel ? (
+            <RevisionsPanel
+              mode="inspector"
+              frontmatter={frontmatter}
+              isViewingHistorical={isViewingHistorical}
+              isFinished={isFinished}
+              highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              commentFocusRequest={commentFocusRequest}
+              onFocusHighlight={(id) => {
+                setActiveHighlightId(id);
+                setFocusHighlight({ id, nonce: Date.now() });
+              }}
+              onRemoveHighlight={handleRemoveHighlight}
+              onSaveHighlightComment={handleSaveHighlightComment}
+              onDeleteHighlightComment={handleDeleteHighlightComment}
+              onBack={() => setShowRevisionsPanel(false)}
+            />
+          ) : (
+            <Inspector
+              frontmatter={frontmatter}
+              allDrafts={loadedDraft.allDrafts}
+              activeDraftFile={loadedDraft.draftFile}
+              isViewingHistorical={isViewingHistorical}
+              isFinished={isFinished}
+              revisionsEnabled={revisionToolsEnabled}
+              revisionCount={highlights.length}
+              onOpenRevisions={() => setShowRevisionsPanel(true)}
+              onUpdateFrontmatter={handleUpdateFrontmatter}
+              onSelectDraft={(df) => void openSection(service, activeSectionId, df)}
+              onCreateManualDraft={() => void handleCreateManualDraft()}
+              onDeleteDraft={(df) => void handleDeleteDraft(df)}
+            />
+          )
         )}
+
+        {typewriterMode &&
+          effectiveShowHighlights &&
+          !activeWordGroupId &&
+          activeSectionId &&
+          loadedDraft &&
+          highlights.length > 0 &&
+          !hideRevisionsInTypewriter && (
+            <RevisionsPanel
+              mode="typewriter"
+              frontmatter={frontmatter}
+              isViewingHistorical={isViewingHistorical}
+              isFinished={isFinished}
+              highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              commentFocusRequest={commentFocusRequest}
+              onFocusHighlight={(id) => {
+                setActiveHighlightId(id);
+                setFocusHighlight({ id, nonce: Date.now() });
+              }}
+              onRemoveHighlight={handleRemoveHighlight}
+              onSaveHighlightComment={handleSaveHighlightComment}
+              onDeleteHighlightComment={handleDeleteHighlightComment}
+              onHideRevisions={() => {
+                setHideRevisionsInTypewriter(true);
+                setShowHighlights(false);
+              }}
+            />
+          )}
       </div>
 
       {!typewriterMode && (
@@ -1625,11 +1868,15 @@ export function App() {
           projectPath={projectDisplayPath ?? projectPath}
           globalSettings={globalSettings}
           isDesktop={isDesktop}
+          focusProjectTitle={focusProjectTitleInSettings}
           onAttachGlobalFile={() => void handleAttachGlobalFile()}
           onDetachGlobalFile={handleDetachGlobalFile}
           onSaveProject={(patch) => void handleSaveSettings(patch)}
           onSaveGlobal={handleSaveGlobalSettings}
-          onClose={() => setShowSettings(false)}
+          onClose={() => {
+            setShowSettings(false);
+            setFocusProjectTitleInSettings(false);
+          }}
         />
       )}
 

@@ -6,8 +6,14 @@ export interface FolderManifestEntry {
 }
 
 import { FONT_PRESETS } from "./googleFonts";
+import {
+  DEFAULT_HIGHLIGHT_COLOR,
+  normalizeHighlightColor,
+  type HighlightColorId,
+} from "./highlights";
 
-export { FONT_PRESETS };
+export { FONT_PRESETS, DEFAULT_HIGHLIGHT_COLOR, normalizeHighlightColor };
+export type { HighlightColorId };
 
 export const DEFAULT_TAB_SIZE = 8;
 
@@ -116,6 +122,8 @@ export interface EditorToolbarSettings {
   pageBreak: boolean;
   fontFamily: boolean;
   fontSize: boolean;
+  /** When true, Revision tools show for all section statuses (always shown in Revision status). */
+  revision: boolean;
 }
 
 export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
@@ -129,6 +137,7 @@ export const DEFAULT_EDITOR_TOOLBAR: EditorToolbarSettings = {
   pageBreak: true,
   fontFamily: false,
   fontSize: false,
+  revision: false,
 };
 
 export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
@@ -138,6 +147,12 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
   const obj = raw as Record<string, unknown>;
   const pick = (key: keyof EditorToolbarSettings) =>
     typeof obj[key] === "boolean" ? (obj[key] as boolean) : DEFAULT_EDITOR_TOOLBAR[key];
+  const revision =
+    typeof obj.revision === "boolean"
+      ? obj.revision
+      : typeof obj.highlight === "boolean"
+        ? obj.highlight
+        : DEFAULT_EDITOR_TOOLBAR.revision;
   return {
     bold: pick("bold"),
     italic: pick("italic"),
@@ -149,6 +164,7 @@ export function normalizeEditorToolbar(raw?: unknown): EditorToolbarSettings {
     pageBreak: pick("pageBreak"),
     fontFamily: pick("fontFamily"),
     fontSize: pick("fontSize"),
+    revision,
   };
 }
 
@@ -162,6 +178,7 @@ export interface ProjectManifest {
   pageSize?: PageSizeId;
   typography?: TypographySettings;
   toolbar?: EditorToolbarSettings;
+  defaultHighlightColor?: HighlightColorId;
   folders: FolderManifestEntry[];
   createdAt?: string;
   [key: string]: unknown;
@@ -187,6 +204,13 @@ export function normalizeSectionStatus(raw?: unknown): SectionStatus {
   return "draft";
 }
 
+export interface HighlightComment {
+  id: string;
+  highlightId: string;
+  text: string;
+  createdAt?: string;
+}
+
 export interface DraftFrontmatter {
   title?: string;
   subheading?: string;
@@ -195,6 +219,7 @@ export interface DraftFrontmatter {
   wordCountGoal?: number;
   fontFamily?: string;
   fontSizePx?: number;
+  highlightComments?: HighlightComment[];
   [key: string]: unknown;
 }
 
@@ -249,6 +274,9 @@ export function parseProjectManifest(raw: string, fallbackTitle = "Untitled Proj
       pageSize: obj.pageSize ? normalizePageSize(obj.pageSize) : undefined,
       typography: obj.typography ? normalizeTypography(obj.typography) : undefined,
       toolbar: obj.toolbar ? normalizeEditorToolbar(obj.toolbar) : undefined,
+      defaultHighlightColor: obj.defaultHighlightColor
+        ? normalizeHighlightColor(obj.defaultHighlightColor)
+        : undefined,
       folders,
       createdAt: typeof obj.createdAt === "string" ? obj.createdAt : undefined,
     };
@@ -303,9 +331,9 @@ export function parseDraftDocument(raw: string): ParsedDraftDocument {
 export function serializeDraftDocument(frontmatter: DraftFrontmatter, body: string): string {
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(frontmatter)) {
-    if (value !== undefined && value !== "") {
-      cleaned[key] = value;
-    }
+    if (value === undefined || value === "") continue;
+    if (key === "highlightComments" && Array.isArray(value) && value.length === 0) continue;
+    cleaned[key] = value;
   }
 
   const normalizedBody = body.replace(/\r\n/g, "\n");
@@ -322,6 +350,34 @@ export function serializeDraftDocument(frontmatter: DraftFrontmatter, body: stri
     .trimEnd();
 
   return `---\n${yamlBlock}\n---\n\n${normalizedBody}`;
+}
+
+const ILLEGAL_FOLDER_CHARS_REGEX = /[<>:"/\\|?*\x00-\x1F\x7F]/;
+const WINDOWS_RESERVED_NAME_REGEX = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+export const MAX_PROJECT_NAME_LENGTH = 100;
+
+/**
+ * Validates that a project name is safe to use as a folder name across
+ * Windows, macOS, and Linux. Returns an error message, or `null` if valid.
+ */
+export function validateProjectName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "Project name cannot be empty.";
+  }
+  if (trimmed.length > MAX_PROJECT_NAME_LENGTH) {
+    return `Project name must be ${MAX_PROJECT_NAME_LENGTH} characters or fewer.`;
+  }
+  if (ILLEGAL_FOLDER_CHARS_REGEX.test(trimmed)) {
+    return 'Project name cannot contain < > : " / \\ | ? * or control characters.';
+  }
+  if (trimmed.startsWith(".") || trimmed.endsWith(".")) {
+    return "Project name cannot start or end with a period (.).";
+  }
+  if (WINDOWS_RESERVED_NAME_REGEX.test(trimmed)) {
+    return `"${trimmed}" is a reserved system name and cannot be used as a folder name.`;
+  }
+  return null;
 }
 
 export function sanitizeFolderName(name: string): string {

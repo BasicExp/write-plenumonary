@@ -1,0 +1,8 @@
+# Release Notes
+
+- **Header placeholder**: Backspacing a section's header to empty now keeps the header field visible with a light grey *"No Header"* placeholder instead of disappearing.
+- **Revision tools & highlighting**: Added a **Revision** sub-section in Editor Toolbar settings (Global & Project) that is always active for sections in *Revision* status and can be enabled for all statuses. Includes multi-color highlighting, a customizable default highlight color, single-comment notes per highlight, a show/hide highlights toggle, and a floating **Revise** action when selecting text.
+- **Dedicated Revisions panel**: Clicking a highlighted revision in the editor—or clicking **Revisions** in the right panel—opens a dedicated full-height review view with that revision selected; clicking non-highlighted text returns to the standard right panel. Also appears automatically in Typewriter Mode when revisions are present (with a **Hide Revisions** option).
+- **Typewriter Mode improvements**: Toggling Typewriter Mode now preserves your exact cursor position and automatically engages fullscreen when entering.
+- **In-app Release Notes**: View what's new in the current version at the bottom of **Settings → App Details**, and clicking **Upgrade** in the desktop update banner now opens a preview dialog showing release notes for all new versions (including any skipped versions) before upgrading.
+- **Project Name Improvements**: Creating or renaming a project now validates against characters and reserved names illegal for folders across Windows, macOS, and Linux, notes that renaming does not rename the underlying folder, and adds an **Edit** shortcut in the project switcher dropdown.

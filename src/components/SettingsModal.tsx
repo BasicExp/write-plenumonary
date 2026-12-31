@@ -1,32 +1,46 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertCircle,
   BookOpen,
   Code2,
   Download,
   ExternalLink,
+  Eye,
   Globe,
+  Highlighter,
   IndentIncrease,
   Info,
   MessageSquare,
+  MessageSquarePlus,
+  Newspaper,
+  Palette,
   Paperclip,
   Save,
   SlidersHorizontal,
   Type,
   X,
 } from "lucide-react";
+import currentReleaseNotesRaw from "../../RELEASE_NOTES.md?raw";
 import { DOWNLOAD_URL } from "../lib/env";
 import { ensureGoogleFontLoaded } from "../lib/project/googleFonts";
 import type { GlobalSettings } from "../lib/project/globalSettings";
+import { HIGHLIGHT_COLORS } from "../lib/project/highlights";
+import { parseInlineReleaseNote, parseReleaseNotes } from "../lib/project/releaseNotes";
 import {
+  DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   FONT_PRESETS,
+  MAX_PROJECT_NAME_LENGTH,
   PAGE_SIZE_PRESETS,
   normalizeEditorToolbar,
+  normalizeHighlightColor,
   normalizePageSize,
   normalizeTypography,
+  validateProjectName,
   type EditorToolbarSettings,
   type FontStyleSetting,
+  type HighlightColorId,
   type PageSizeId,
   type ProjectManifest,
   type TypographySettings,
@@ -38,12 +52,45 @@ type SettingsSection = "project" | "global" | "about";
 const REPO_URL = "https://github.com/BasicExp/write-plenumonary";
 const ISSUES_URL = `${REPO_URL}/issues`;
 const STUDIO_URL = "https://plenumonary.com";
+const CURRENT_RELEASE_URL = `${REPO_URL}/releases/tag/v${__APP_VERSION__}`;
+const CURRENT_RELEASE_NOTES = parseReleaseNotes(currentReleaseNotesRaw);
+
+function renderReleaseNoteInline(text: string) {
+  return parseInlineReleaseNote(text).map((seg, i) => {
+    if (seg.type === "bold") {
+      return (
+        <strong key={i} className="font-semibold text-stone-900">
+          {seg.text}
+        </strong>
+      );
+    }
+    if (seg.type === "italic") {
+      return (
+        <em key={i} className="italic">
+          {seg.text}
+        </em>
+      );
+    }
+    if (seg.type === "code") {
+      return (
+        <code
+          key={i}
+          className="px-1 py-0.5 rounded bg-stone-200/70 text-stone-800 font-mono text-[11px]"
+        >
+          {seg.text}
+        </code>
+      );
+    }
+    return <span key={i}>{seg.text}</span>;
+  });
+}
 
 interface SettingsModalProps {
   manifest: ProjectManifest;
   projectPath: string;
   globalSettings: GlobalSettings;
   isDesktop: boolean;
+  focusProjectTitle?: boolean;
   onAttachGlobalFile: () => void;
   onDetachGlobalFile: () => void;
   onSaveProject: (patch: Partial<ProjectManifest>) => void;
@@ -59,6 +106,7 @@ interface FieldDraft {
   autoDrafting: boolean;
   typography: TypographySettings;
   toolbar: EditorToolbarSettings;
+  defaultHighlightColor: HighlightColorId;
 }
 
 const TYPOGRAPHY_ROWS: { key: keyof TypographySettings; label: string }[] = [
@@ -68,7 +116,7 @@ const TYPOGRAPHY_ROWS: { key: keyof TypographySettings; label: string }[] = [
   { key: "body", label: "Body" },
 ];
 
-const TOOLBAR_OPTIONS: { key: keyof EditorToolbarSettings; label: string }[] = [
+const TOOLBAR_OPTIONS: { key: Exclude<keyof EditorToolbarSettings, "revision">; label: string }[] = [
   { key: "bold", label: "Bold" },
   { key: "italic", label: "Italic" },
   { key: "headings", label: "Headings (H1–H3)" },
@@ -100,6 +148,7 @@ export function SettingsModal({
   projectPath,
   globalSettings,
   isDesktop,
+  focusProjectTitle = false,
   onAttachGlobalFile,
   onDetachGlobalFile,
   onSaveProject,
@@ -107,6 +156,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>("project");
+  const projectTitleInputRef = useRef<HTMLInputElement>(null);
 
   // Project draft
   const [title, setTitle] = useState(manifest.title);
@@ -118,6 +168,9 @@ export function SettingsModal({
     autoDrafting: manifest.autoDrafting,
     typography: normalizeTypography(manifest.typography),
     toolbar: normalizeEditorToolbar(manifest.toolbar),
+    defaultHighlightColor: normalizeHighlightColor(
+      manifest.defaultHighlightColor ?? DEFAULT_HIGHLIGHT_COLOR
+    ),
   });
 
   // Global draft
@@ -129,6 +182,9 @@ export function SettingsModal({
     autoDrafting: globalSettings.autoDrafting,
     typography: normalizeTypography(globalSettings.typography),
     toolbar: normalizeEditorToolbar(globalSettings.toolbar),
+    defaultHighlightColor: normalizeHighlightColor(
+      globalSettings.defaultHighlightColor ?? DEFAULT_HIGHLIGHT_COLOR
+    ),
   });
 
   useEffect(() => {
@@ -138,6 +194,16 @@ export function SettingsModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!focusProjectTitle) return;
+    setSection("project");
+    const frame = window.requestAnimationFrame(() => {
+      projectTitleInputRef.current?.focus();
+      projectTitleInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusProjectTitle]);
 
   const activeDraft = section === "project" ? projectDraft : globalDraft;
   const updateActiveDraft = (patch: Partial<FieldDraft>) => {
@@ -181,10 +247,17 @@ export function SettingsModal({
     }
   };
 
+  const titleError = validateProjectName(title);
+  const titleChanged = title.trim() !== manifest.title.trim();
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (titleError) {
+      setSection("project");
+      return;
+    }
     onSaveProject({
-      title: title.trim() || "Untitled Project",
+      title: title.trim(),
       author: projectDraft.author.trim() || undefined,
       wordCountGoal: parseGoal(projectDraft.wordCountGoal),
       tabSize: projectDraft.tabSize,
@@ -192,6 +265,7 @@ export function SettingsModal({
       autoDrafting: projectDraft.autoDrafting,
       typography: normalizeTypography(projectDraft.typography),
       toolbar: normalizeEditorToolbar(projectDraft.toolbar),
+      defaultHighlightColor: normalizeHighlightColor(projectDraft.defaultHighlightColor),
     });
     onSaveGlobal({
       author: globalDraft.author.trim() || undefined,
@@ -201,6 +275,7 @@ export function SettingsModal({
       autoDrafting: globalDraft.autoDrafting,
       typography: normalizeTypography(globalDraft.typography),
       toolbar: normalizeEditorToolbar(globalDraft.toolbar),
+      defaultHighlightColor: normalizeHighlightColor(globalDraft.defaultHighlightColor),
       attachedFilePath: globalSettings.attachedFilePath,
     });
     onClose();
@@ -387,6 +462,53 @@ export function SettingsModal({
                     Your manuscripts are stored as plain Markdown files inside a folder you own. No
                     accounts, no cloud lock-in, and no telemetry.
                   </p>
+
+                  {CURRENT_RELEASE_NOTES.length > 0 && (
+                    <div className="p-3.5 rounded-lg bg-stone-50 border border-stone-200/80 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                          <Newspaper className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Release Notes (v{__APP_VERSION__})</span>
+                        </div>
+                        <a
+                          href={CURRENT_RELEASE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-amber-700 hover:text-amber-800 hover:underline transition-colors"
+                        >
+                          <span>GitHub</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </div>
+                      <div className="space-y-2 text-xs text-stone-700 leading-relaxed">
+                        {CURRENT_RELEASE_NOTES.map((block, idx) => {
+                          if (block.type === "heading") {
+                            return (
+                              <h4
+                                key={idx}
+                                className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 pt-1"
+                              >
+                                {block.text}
+                              </h4>
+                            );
+                          }
+                          if (block.type === "list") {
+                            return (
+                              <ul
+                                key={idx}
+                                className="space-y-1.5 list-disc pl-4 marker:text-amber-600"
+                              >
+                                {block.items.map((item, itemIdx) => (
+                                  <li key={itemIdx}>{renderReleaseNoteInline(item)}</li>
+                                ))}
+                              </ul>
+                            );
+                          }
+                          return <p key={idx}>{renderReleaseNoteInline(block.text)}</p>;
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -402,15 +524,45 @@ export function SettingsModal({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                    <label
+                      htmlFor="settings-project-title"
+                      className="block text-xs font-medium text-stone-600 mb-1"
+                    >
                       Project Title
                     </label>
                     <input
+                      ref={projectTitleInputRef}
+                      id="settings-project-title"
                       type="text"
+                      maxLength={MAX_PROJECT_NAME_LENGTH + 20}
+                      aria-invalid={Boolean(titleError)}
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-stone-200 rounded-md focus:border-amber-500 outline-none"
+                      className={`w-full px-3 py-1.5 bg-white border rounded-md outline-none ${
+                        titleError
+                          ? "border-red-400 focus:border-red-500"
+                          : "border-stone-200 focus:border-amber-500"
+                      }`}
                     />
+                    {titleError ? (
+                      <p
+                        role="alert"
+                        className="flex items-start gap-1.5 text-[11px] text-red-600 leading-relaxed mt-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{titleError}</span>
+                      </p>
+                    ) : (
+                      titleChanged && (
+                        <p className="flex items-start gap-1.5 text-[11px] text-stone-500 leading-relaxed mt-1">
+                          <Info className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            Changing the project title will not rename the underlying project
+                            folder.
+                          </span>
+                        </p>
+                      )
+                    )}
                   </div>
                 </div>
               ) : (
@@ -588,6 +740,88 @@ export function SettingsModal({
                     );
                   })}
                 </div>
+
+                {/* Revision sub-section */}
+                <div className="pt-2.5 mt-2 border-t border-stone-200/80 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold text-stone-800">Revision</div>
+                      <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
+                        Always shown when a section is in <strong>Revision</strong> status. Turn
+                        this on to show revision tools for all section statuses.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Show Revision tools for all section statuses"
+                      aria-checked={activeDraft.toolbar.revision}
+                      onClick={() => toggleToolbarOption("revision")}
+                      className={`relative inline-flex h-4 w-7 mt-0.5 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        activeDraft.toolbar.revision ? "bg-amber-600" : "bg-stone-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                          activeDraft.toolbar.revision ? "translate-x-3" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-stone-200/80 text-[11px] text-stone-600">
+                      <Highlighter className="w-3 h-3 text-amber-600 shrink-0" />
+                      <span>Highlight</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-stone-200/80 text-[11px] text-stone-600">
+                      <Palette className="w-3 h-3 text-stone-500 shrink-0" />
+                      <span>Highlight Color</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-stone-200/80 text-[11px] text-stone-600">
+                      <MessageSquarePlus className="w-3 h-3 text-stone-500 shrink-0" />
+                      <span>Comment</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-stone-200/80 text-[11px] text-stone-600">
+                      <Eye className="w-3 h-3 text-stone-500 shrink-0" />
+                      <span>Show / Hide Highlights</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-xs font-medium text-stone-600">
+                      Default Highlight Color
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Default highlight color"
+                      className="flex items-center gap-1.5"
+                    >
+                      {HIGHLIGHT_COLORS.map((preset) => {
+                        const selected = activeDraft.defaultHighlightColor === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            aria-label={preset.label}
+                            title={preset.label}
+                            onClick={() =>
+                              updateActiveDraft({ defaultHighlightColor: preset.id })
+                            }
+                            style={{ backgroundColor: preset.swatch }}
+                            className={`w-5 h-5 rounded-full border transition-all cursor-pointer ${
+                              selected
+                                ? "border-stone-900 ring-2 ring-stone-900/20 scale-110"
+                                : "border-stone-300/90 hover:scale-105"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 space-y-2">
@@ -704,7 +938,8 @@ export function SettingsModal({
                   </button>
                   <button
                     type="submit"
-                    className="px-3.5 py-1.5 text-xs font-medium rounded-md bg-stone-900 text-white hover:bg-stone-800"
+                    disabled={Boolean(titleError)}
+                    className="px-3.5 py-1.5 text-xs font-medium rounded-md bg-stone-900 text-white hover:bg-stone-800 disabled:opacity-40"
                   >
                     Save
                   </button>

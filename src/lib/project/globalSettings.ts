@@ -1,12 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import yaml from "js-yaml";
 import {
+  DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_PAGE_SIZE,
   DEFAULT_TAB_SIZE,
   normalizeEditorToolbar,
+  normalizeHighlightColor,
   normalizePageSize,
   normalizeTypography,
   type EditorToolbarSettings,
+  type HighlightColorId,
   type PageSizeId,
   type ProjectManifest,
   type TypographySettings,
@@ -20,6 +23,7 @@ export interface GlobalSettings {
   autoDrafting: boolean;
   typography: TypographySettings;
   toolbar: EditorToolbarSettings;
+  defaultHighlightColor: HighlightColorId;
   /** Optional path to a user-chosen synced YAML file (desktop Tauri mode). */
   attachedFilePath?: string;
 }
@@ -33,6 +37,7 @@ export function getDefaultGlobalSettings(): GlobalSettings {
     autoDrafting: true,
     typography: normalizeTypography(),
     toolbar: normalizeEditorToolbar(),
+    defaultHighlightColor: DEFAULT_HIGHLIGHT_COLOR,
   };
 }
 
@@ -51,6 +56,7 @@ function normalizeGlobalObject(parsed: Record<string, unknown>, attachedFilePath
     autoDrafting: typeof parsed.autoDrafting === "boolean" ? parsed.autoDrafting : true,
     typography: normalizeTypography(parsed.typography),
     toolbar: normalizeEditorToolbar(parsed.toolbar),
+    defaultHighlightColor: normalizeHighlightColor(parsed.defaultHighlightColor),
     attachedFilePath:
       attachedFilePath ??
       (typeof parsed.attachedFilePath === "string" && parsed.attachedFilePath.trim()
@@ -85,6 +91,7 @@ export function saveGlobalSettings(settings: GlobalSettings): GlobalSettings {
     autoDrafting: Boolean(settings.autoDrafting),
     typography: normalizeTypography(settings.typography),
     toolbar: normalizeEditorToolbar(settings.toolbar),
+    defaultHighlightColor: normalizeHighlightColor(settings.defaultHighlightColor),
     attachedFilePath: settings.attachedFilePath?.trim() || undefined,
   };
   if (typeof window !== "undefined") {
@@ -107,6 +114,7 @@ export function serializeGlobalSettingsYaml(settings: GlobalSettings): string {
     autoDrafting: portable.autoDrafting,
     typography: portable.typography,
     toolbar: portable.toolbar,
+    defaultHighlightColor: portable.defaultHighlightColor,
   };
   return yaml.dump(cleaned, { lineWidth: 100, noRefs: true, sortKeys: false });
 }
@@ -155,5 +163,6 @@ export function applyGlobalDefaultsToManifest(
     autoDrafting: globalSettings.autoDrafting,
     typography: normalizeTypography(globalSettings.typography),
     toolbar: normalizeEditorToolbar(globalSettings.toolbar),
+    defaultHighlightColor: normalizeHighlightColor(globalSettings.defaultHighlightColor),
   };
 }
