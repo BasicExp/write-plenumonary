@@ -1732,7 +1732,14 @@ export function App() {
                     }
                   }}
                   onToggleShowHighlights={() => setShowHighlights((v) => !v)}
-                  onActiveHighlightChange={setActiveHighlightId}
+                  onActiveHighlightChange={(nextId) => {
+                    setActiveHighlightId(nextId);
+                    if (nextId && effectiveShowHighlights) {
+                      setShowRevisionsPanel(true);
+                    } else if (!nextId) {
+                      setShowRevisionsPanel(false);
+                    }
+                  }}
                   onHighlightsChange={setHighlights}
                   onRequestAddComment={handleRequestAddComment}
                   onOpenWordGroup={(groupId) => {

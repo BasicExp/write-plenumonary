@@ -22,6 +22,10 @@
   white-space: pre-wrap;
 }
 
+.typewriter-canvas .tiptap {
+  min-height: 0;
+}
+
 .tiptap p {
   margin-bottom: 1.1em;
 }

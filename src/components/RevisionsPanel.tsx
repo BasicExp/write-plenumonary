@@ -55,6 +55,17 @@ export function RevisionsPanel({
   const allComments = normalizeHighlightComments(frontmatter.highlightComments);
 
   useEffect(() => {
+    if (!activeHighlightId) return;
+    const frame = window.requestAnimationFrame(() => {
+      cardRefs.current[activeHighlightId]?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeHighlightId]);
+
+  useEffect(() => {
     if (!commentFocusRequest) return;
     const existing = normalizeHighlightComments(frontmatter.highlightComments).find(
       (c) => c.highlightId === commentFocusRequest.highlightId

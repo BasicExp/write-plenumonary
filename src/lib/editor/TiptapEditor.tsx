@@ -429,6 +429,12 @@ export function TiptapEditor({
   }, [defaultHighlightColor]);
 
   useEffect(() => {
+    if (!showHighlights) {
+      setColorPickerOpen(false);
+    }
+  }, [showHighlights]);
+
+  useEffect(() => {
     if (!colorPickerOpen) {
       setColorPickerCoords(null);
       return;
@@ -823,7 +829,7 @@ export function TiptapEditor({
 
   // Floating "Revise" action above the cursor when text is selected and revision tools are on
   useEffect(() => {
-    if (!editor || !showRevisionTools || readOnly) {
+    if (!editor || !showRevisionTools || !showHighlights || readOnly) {
       setSelectionReviseChip(null);
       return;
     }
@@ -874,7 +880,7 @@ export function TiptapEditor({
     }, 120);
 
     return () => window.clearTimeout(timer);
-  }, [editor, selectionTick, showRevisionTools, readOnly, documentKey]);
+  }, [editor, selectionTick, showRevisionTools, showHighlights, readOnly, documentKey]);
 
   if (!editor) {
     return null;
@@ -954,7 +960,8 @@ export function TiptapEditor({
     ? normalizeHighlightColor(activeHighlightAttrs.color)
     : selectedHighlightColor;
   const activeColorPreset = getHighlightColorPreset(activeColorId);
-  const canAddComment = !readOnly && (isHighlightActive || !editor.state.selection.empty);
+  const canAddComment =
+    !readOnly && showHighlights && (isHighlightActive || !editor.state.selection.empty);
 
   const handleToggleHighlight = () => {
     if (isHighlightActive) {
@@ -1239,22 +1246,34 @@ export function TiptapEditor({
                 <>
                   <button
                     type="button"
-                    title={isHighlightActive ? "Remove Highlight" : "Highlight"}
+                    title={
+                      !showHighlights
+                        ? "Show highlights to highlight text"
+                        : isHighlightActive
+                          ? "Remove Highlight"
+                          : "Highlight"
+                    }
                     aria-label={isHighlightActive ? "Remove Highlight" : "Highlight"}
+                    disabled={!showHighlights}
                     onClick={handleToggleHighlight}
-                    className={btnClass(isHighlightActive)}
+                    className={`${btnClass(showHighlights && isHighlightActive)} disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-stone-500`}
                   >
                     <Highlighter className="w-4 h-4" />
                   </button>
                   <button
                     ref={colorPickerBtnRef}
                     type="button"
-                    title={`Highlight Color (${activeColorPreset.label})`}
+                    title={
+                      !showHighlights
+                        ? "Show highlights to choose highlight color"
+                        : `Highlight Color (${activeColorPreset.label})`
+                    }
                     aria-label="Highlight Color"
                     aria-expanded={colorPickerOpen}
+                    disabled={!showHighlights}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setColorPickerOpen((v) => !v)}
-                    className={`p-1.5 rounded transition-colors flex items-center justify-center ${
+                    className={`p-1.5 rounded transition-colors flex items-center justify-center disabled:opacity-30 disabled:hover:bg-transparent ${
                       colorPickerOpen
                         ? "bg-stone-200 text-stone-900"
                         : "text-stone-500 hover:text-stone-900 hover:bg-stone-100"
@@ -1267,7 +1286,13 @@ export function TiptapEditor({
                   </button>
                   <button
                     type="button"
-                    title={activeHighlightHasComment ? "Edit Comment" : "Add Comment"}
+                    title={
+                      !showHighlights
+                        ? "Show highlights to add comments"
+                        : activeHighlightHasComment
+                          ? "Edit Comment"
+                          : "Add Comment"
+                    }
                     aria-label={activeHighlightHasComment ? "Edit Comment" : "Add Comment"}
                     disabled={!canAddComment}
                     onClick={handleAddHighlightComment}
@@ -1357,7 +1382,12 @@ export function TiptapEditor({
 
       <div
         ref={scrollContainerRef}
-        className={`flex-1 overflow-y-auto px-10 ${typewriterMode ? "pt-14 pb-[50vh]" : "py-10"}`}
+        onClick={(e) => {
+          if (typewriterMode && !readOnly && e.target === e.currentTarget) {
+            editor.commands.focus("end");
+          }
+        }}
+        className={`flex-1 overflow-y-auto px-10 ${typewriterMode ? "typewriter-canvas pt-14 pb-[50vh]" : "py-10"}`}
       >
         <div
           ref={contentContainerRef}
@@ -1430,10 +1460,20 @@ export function TiptapEditor({
           {safeActiveHighlightId && (
             <style>{`.tiptap mark[data-highlight-id="${safeActiveHighlightId}"] { background-color: ${activeHighlightStylePreset.activeBg}; box-shadow: 0 0 0 1px ${activeHighlightStylePreset.accent}; }`}</style>
           )}
-          <div style={{ tabSize }} className={showHighlights ? undefined : "highlights-hidden"}>
+          <div
+            style={{ tabSize }}
+            className={showHighlights ? undefined : "highlights-hidden"}
+            onClick={(e) => {
+              if (!showRevisionTools || !showHighlights) return;
+              const target = e.target as HTMLElement | null;
+              const markEl = target?.closest?.("mark[data-highlight-id]") as HTMLElement | null;
+              const clickedId = markEl?.getAttribute("data-highlight-id")?.trim() || null;
+              onActiveHighlightChangeRef.current?.(clickedId);
+            }}
+          >
             <EditorContent editor={editor} />
           </div>
-          {selectionReviseChip && showRevisionTools && !readOnly && (
+          {selectionReviseChip && showRevisionTools && showHighlights && !readOnly && (
             <div
               className="absolute z-30"
               style={{
